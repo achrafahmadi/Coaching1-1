@@ -23,6 +23,21 @@ def alt_links(urls):
     out = ''.join(f'<link rel="alternate" hreflang="{l}" href="{SITE}{u}">' for l, u in urls.items())
     return out + f'<link rel="alternate" hreflang="x-default" href="{SITE}{urls["ar"]}">'
 
+ALT = {  # Arabic image alt text -> (en, fr); "{n}" is the client number
+  'عميل {n} قبل البرنامج': ('Client {n} before the program', 'Client {n} avant le programme'),
+  'عميل {n} بعد البرنامج': ('Client {n} after the program', 'Client {n} après le programme'),
+  'تحويل عميل': ('Client transformation', 'Transformation client'),
+  'فيديو فيدباك ديال عميل': ('Client feedback video', 'Vidéo témoignage client'),
+  'أشرف الأحمدي': ('Achraf Ahmadi', 'Achraf Ahmadi'),
+}
+
+def alt_tr(a, lang):
+    n = re.search(r'\d+', a)
+    key = re.sub(r'\d+', '{n}', a)
+    if key not in ALT:
+        return a
+    return ALT[key]['en fr'.split().index(lang)].replace('{n}', n.group() if n else '')
+
 def strip_ours(s):
     s = re.sub(r'<!--lp-->.*?<!--/lp-->', '', s, flags=re.S)
     return s
@@ -43,6 +58,8 @@ for src, (urls, outs) in PAGES.items():
         t = re.sub(r'<meta name="description" content="[^"]*">', f'<meta name="description" content="{desc}">', t, count=1)
         t = re.sub(r'<meta property="og:url" content="[^"]*">', f'<meta property="og:url" content="{SITE}{urls[lang]}">', t, count=1)
         t = re.sub(r'<meta property="og:description" content="[^"]*">', f'<meta property="og:description" content="{desc}">', t, count=1)
+        t = re.sub(r'<meta property="og:title" content="[^"]*">', f'<meta property="og:title" content="{title}">', t, count=1)
+        t = re.sub(r'alt="([^"]+)"', lambda m: 'alt="%s"' % alt_tr(m.group(1), lang), t)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         open(out, 'w').write(t)
         print('wrote', out)
