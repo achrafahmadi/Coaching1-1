@@ -649,6 +649,21 @@ function trainLocked(){
     <a class="done-btn" style="text-decoration:none;background:#25D366" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" onclick="upsellClick('whatsapp','train')">💬 ${tx('Ask Achraf on WhatsApp','طلب من أشرف فالواتساب')}</a>
   </div>`;
 }
+// Demo videos: YouTube links play in a sheet; other links open in a new tab; no link = YouTube search.
+function ytId(u){const m=String(u||'').match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);return m?m[1]:null}
+function showVid(i){
+  const d=tProg().days.find(x=>x.id===tDay), e=d&&d.ex[i]; if(!e) return;
+  const id=ytId(e.vid);
+  if(!id){window.open(e.vid||('https://www.youtube.com/results?search_query='+encodeURIComponent(e.n+' exercise form')),'_blank','noopener');return}
+  const short=/shorts\//.test(e.vid);
+  const ov=document.createElement('div');ov.className='ov';ov.onclick=ev=>{if(ev.target===ov)ov.remove()};
+  ov.innerHTML=`<div class="sheet" dir="ltr" style="text-align:left"><div class="grab"></div><h3>${esc(e.n)}</h3>
+    <div style="position:relative;width:100%;${short?'max-width:300px;margin:0 auto;aspect-ratio:9/16':'aspect-ratio:16/9'};border-radius:16px;overflow:hidden;background:#000">
+      <iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+    ${e.note?`<div class="ex-note" style="margin-top:12px">${esc(e.note)}</div>`:''}
+    <button class="btn2" style="width:100%;margin:12px 0 0" onclick="this.closest('.ov').remove()">${tx('Close','سد')}</button></div>`;
+  document.body.appendChild(ov);
+}
 let pendingFocus=null;
 function pickFocus(id){
   if(!S.training||S.training.focus===id) return;
@@ -673,7 +688,8 @@ function sessionView(d){
     const last=lastOf(e.n,true), top=topRep(e.reps);
     const hit=last&&top&&last.s.length>=e.sets&&last.s.every(st=>+st[1]>=top);
     return `<div class="card" dir="ltr" style="text-align:left">
-      <div class="ex-h">${esc(e.n)}</div>
+      <div style="display:flex;gap:10px;align-items:flex-start;justify-content:space-between"><div class="ex-h">${esc(e.n)}</div>
+        <button class="chip" style="flex:none;font-size:12px;padding:6px 10px;${e.vid?'background:var(--navy);color:#fff':''}" onclick="showVid(${i})">▶ ${e.vid?tx('Video','فيديو'):tx('How to','كيفاش')}</button></div>
       <div class="ex-m"><bdi dir="ltr">${e.sets} × ${esc(e.reps)}${e.rpe?' · RPE '+esc(e.rpe):''}</bdi>${e.rest?` · ${tx('rest','راحة')} <bdi dir="ltr">${esc(e.rest)}</bdi>`:''}</div>
       ${e.note?`<div class="ex-note">${esc(e.note)}</div>`:''}
       ${last?`<div class="ex-last">${tx('Last time','آخر مرة')} (${dShort(last.d)}): <b>${last.s.map(st=>kgf(+st[0])+'×'+st[1]).join(', ')}</b></div>`:''}

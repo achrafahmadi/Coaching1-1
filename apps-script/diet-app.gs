@@ -648,7 +648,8 @@ function cleanDays_(days) {
     id: str(d.id, 8) || ('D' + (i + 1)), n: str(d.n, 40) || ('Day ' + (i + 1)),
     ex: (Array.isArray(d.ex) ? d.ex : []).slice(0, 14).filter(e => e && String(e.n || '').trim())
       .map(e => ({ n: str(e.n, 60).trim(), sets: Math.max(1, Math.min(10, parseInt(e.sets, 10) || 1)),
-        reps: str(e.reps, 12), rpe: str(e.rpe, 8), rest: str(e.rest, 16), note: str(e.note, 120) })) }));
+        reps: str(e.reps, 12), rpe: str(e.rpe, 8), rest: str(e.rest, 16), note: str(e.note, 120),
+        vid: /^https:\/\//.test(String(e.vid || '')) ? str(e.vid, 200) : '' })) }));
 }
 function adminSaveProgram_(req) {
   const p = req.program;

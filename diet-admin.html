@@ -140,7 +140,7 @@ textarea.fld{min-height:110px;resize:vertical;width:100%}
 .tag.gold{background:var(--gold-l);color:#7A5C12}
 .pg-day{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;background:#fff}
 .pg-day .dh{display:flex;gap:8px;align-items:center;margin-bottom:8px}
-.pg-ex{display:grid;grid-template-columns:minmax(0,3fr) 54px 72px 56px 84px minmax(0,2fr) auto;gap:6px;align-items:center;margin:5px 0}
+.pg-ex{display:grid;grid-template-columns:minmax(0,3fr) 54px 72px 56px 84px minmax(0,2fr) minmax(0,2fr) auto;gap:6px;align-items:center;margin:5px 0}
 .pg-ex .fld{padding:7px 8px;font-size:13px;border-radius:9px;width:100%}
 .pg-head{font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .pg-ex .ctl{display:flex;gap:2px}
@@ -154,7 +154,7 @@ textarea.fld{min-height:110px;resize:vertical;width:100%}
 @media(max-width:640px){
   .pg-ex{grid-template-columns:repeat(4,minmax(0,1fr));padding:8px;border:1px solid var(--line);border-radius:10px}
   .pg-ex .pf span{display:block;font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-bottom:2px}
-  .pg-ex .nm{grid-column:1/-1}.pg-ex .nt{grid-column:1/4}.pg-head{display:none}
+  .pg-ex .nm{grid-column:1/-1}.pg-ex .nt{grid-column:1/-1}.pg-ex .vd{grid-column:1/4}.pg-head{display:none}
   .pg-ex .fld{font-size:16px}
 }
 </style>
@@ -584,11 +584,12 @@ function renderProgram(){
       <label class="pf"><span>RPE</span><input class="fld" value="${esc(e.rpe)}" placeholder="RPE" title="RPE" oninput="PF().days[${d}].ex[${i}].rpe=this.value;markProg()"></label>
       <label class="pf"><span>Rest</span><input class="fld" value="${esc(e.rest)}" placeholder="Rest" title="Rest" oninput="PF().days[${d}].ex[${i}].rest=this.value;markProg()"></label>
       <input class="fld nt" value="${esc(e.note)}" placeholder="Note for the client" oninput="PF().days[${d}].ex[${i}].note=this.value;markProg()">
+      <input class="fld vd" value="${esc(e.vid||'')}" placeholder="YouTube / Instagram link" title="Demo video shown to the client" oninput="PF().days[${d}].ex[${i}].vid=this.value.trim();markProg()">
       <div class="ctl"><button title="Move up" onclick="mvEx(${d},${i},-1)">↑</button><button title="Move down" onclick="mvEx(${d},${i},1)">↓</button><button title="Remove" onclick="PF().days[${d}].ex.splice(${i},1);renderProgram()">✕</button></div></div>`;
   R.innerHTML=`<div class="wrap">
     <button class="back" onclick="location.hash=''">← All clients</button>
     <div class="top"><div><div class="brand">ACHRAF AHMADI COACHING</div><h1>Training program</h1>
-      <div class="muted small">Clients you switch on see this in their app. Changes reach them the next time they open it. Their logged history is kept.</div></div></div>
+      <div class="muted small">Paste a YouTube link (normal, Shorts or youtu.be) to play it inside the app; other links open in a new tab. Without a link the client gets a YouTube search for the exercise. Clients you switch on see this in their app. Changes reach them the next time they open it. Their logged history is kept.</div></div></div>
     <div class="card">
       <label class="small muted">Program name</label><input class="fld" style="width:100%;margin:4px 0 10px" value="${esc(prog.name)}" oninput="prog.name=this.value;markProg()">
       <label class="small muted">How to run it (shown to the client)</label><textarea class="fld" style="width:100%;min-height:80px;margin-top:4px" oninput="prog.notes=this.value;markProg()">${esc(prog.notes)}</textarea></div>
@@ -599,7 +600,7 @@ function renderProgram(){
       <div class="dh"><input class="fld" style="font-weight:800;flex:1" value="${esc(day.n)}" oninput="PF().days[${d}].n=this.value;markProg()">
         <button class="btn ghost sm" title="Move day up" onclick="mvDay(${d},-1)">↑</button><button class="btn ghost sm" title="Move day down" onclick="mvDay(${d},1)">↓</button>
         <button class="btn ghost sm" onclick="if(confirmDel(${d}))renderProgram()">Remove day</button></div>
-      <div class="pg-ex pg-head"><div>Exercise</div><div>Sets</div><div>Reps</div><div>RPE</div><div>Rest</div><div>Note</div><div></div></div>
+      <div class="pg-ex pg-head"><div>Exercise</div><div>Sets</div><div>Reps</div><div>RPE</div><div>Rest</div><div>Note</div><div>Video link</div><div></div></div>
       ${day.ex.map((e,i)=>ex(d,i,e)).join('')}
       <button class="btn ghost sm" style="margin-top:6px" onclick="PF().days[${d}].ex.push({n:'',sets:3,reps:'8-10',rpe:'8',rest:'2 min',note:''});renderProgram()">＋ Add exercise</button></div>`).join('')}
     ${PF().days.length<7?`<button class="btn ghost" onclick="addDay()">＋ Add day</button>`:''}
