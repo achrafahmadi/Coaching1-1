@@ -404,6 +404,7 @@ function clientView(){
     <div class="top"><div><h1>${esc(c.name)}</h1><div class="muted">+${esc(c.phone)} · joined ${c.joined?new Date(c.joined).toLocaleDateString('en-GB'):'—'}${c.addedBy==='Coach'?' · added by you':''} · last active ${ago(c.lastActive)}</div>
       ${f.length?`<div style="margin-top:6px">${f.map(([k,l])=>`<span class="tag ${k}">${l}</span>`).join('')}</div>`:''}</div>
       <div class="sp"></div>
+      <button class="btn gold" onclick="sendAccess()">🔑 Send access</button>
       <a class="btn wa" href="https://wa.me/${c.phone}" target="_blank" rel="noopener">💬 WhatsApp</a></div>
     ${(c.dupes||[]).length?`<div class="card" style="border:2px solid var(--warn,#C77700)"><h2>⚠️ ${c.dupes.length} duplicate account${c.dupes.length>1?'s':''} with this number</h2>
       <div class="small">The same number was saved in another format before, so this client has more than one account. This page shows the most recently active one.</div>
@@ -433,11 +434,15 @@ function clientView(){
         <div class="card" id="trainCard">${trainHtml()}</div>
         <div class="card"><h2>Coach notes</h2><textarea class="fld" id="notes" placeholder="Only you see these. Bloodwork, injuries, check-in notes…">${esc(c.notes)}</textarea>
           <button class="btn ghost sm" style="margin-top:8px" onclick="saveNotes()">Save notes</button></div>
-        <div class="card"><h2>Login</h2>
-          <div class="small muted" style="margin-bottom:8px">The client signs in at ${APP_URL.replace('https://','')} with their WhatsApp number and a 4-digit PIN. Set a new PIN if they forgot it.</div>
-          <div style="display:flex;gap:8px"><input class="fld" id="newpin" inputmode="numeric" maxlength="4" placeholder="New PIN" style="width:120px">
+        <div class="card" id="accessCard"><h2>Access</h2>
+          <div class="small" style="margin-bottom:10px">${c.lastActive?`✓ Has signed in to the app · last active ${ago(c.lastActive)}`:'⚠️ Has not signed in to the app yet'}</div>
+          <button class="btn wa" style="width:100%;justify-content:center" onclick="sendAccess()">💬 Send access on WhatsApp</button>
+          <div class="small muted" style="margin:6px 0 10px">Makes a new 4-digit PIN and opens WhatsApp with the app link, their number and the PIN, ready to send.${c.lastActive?' Their phone will ask for the new PIN once; nothing they logged is lost.':''}</div>
+          <a class="btn ghost sm" target="_blank" rel="noopener" href="${waLinkOnly(c.phone,c.name)}">Send the app link only (PIN unchanged)</a>
+          <details style="margin-top:12px"><summary class="small muted">Set a specific PIN</summary>
+          <div style="display:flex;gap:8px;margin-top:8px"><input class="fld" id="newpin" inputmode="numeric" maxlength="4" placeholder="New PIN" style="width:120px">
             <button class="btn ghost sm" onclick="newPin()">🎲</button>
-            <button class="btn sm" onclick="savePin()">Set PIN</button></div>
+            <button class="btn sm" onclick="savePin()">Set PIN</button></div></details>
           <div id="pinmsg"></div></div>
       </div>
     </div></div>`;
@@ -834,10 +839,32 @@ async function savePin(){
       <a class="btn wa sm" target="_blank" rel="noopener" href="${waInvite(cur.phone,cur.name,pin)}">💬 Send login on WhatsApp</a>`;
   }catch(e){}
 }
+const HOME_TIP='📲 من بعد ما تدخل، زيدو للشاشة الرئيسية (Add to Home Screen) باش يخدم حتى بلا أنترنت.';
 function waInvite(phone,name,pin){
   const first=String(name||'').split(' ')[0];
-  const msg=`السلام ${first} 👋\nالبلان ديال الدايت ديالك واجد 🍽️\n\nدخل من هنا: ${APP_URL}\nالرقم: +${phone}\nالرمز السري: ${pin}\n\n— أشرف`;
+  const msg=`السلام ${first} 👋\nالبلان ديال الدايت ديالك واجد 🍽️\n\nدخل من هنا: ${APP_URL}\nالرقم: +${phone}\nالرمز السري: ${pin}\n\n${HOME_TIP}\n\n— أشرف`;
   return 'https://wa.me/'+phone+'?text='+encodeURIComponent(msg);
+}
+function waLinkOnly(phone,name){
+  const first=String(name||'').split(' ')[0];
+  const msg=`السلام ${first} 👋\nها الرابط ديال التطبيق ديالك: ${APP_URL}\nدخل بالرقم ديالك والرمز السري. إلا نسيتي الرمز قولي ليا نصيفط ليك واحد جديد.\n\n${HOME_TIP}\n\n— أشرف`;
+  return 'https://wa.me/'+phone+'?text='+encodeURIComponent(msg);
+}
+async function sendAccess(){
+  const c=cur;
+  if(!confirm(`Send ${c.name||'this client'} their access on WhatsApp?\n\nThis makes a new PIN${c.lastActive?'. They already use the app: their phone will ask for the new PIN once, and nothing they logged is lost':''}.`)) return;
+  const w=window.open('','_blank');   // opened now so the browser does not block it
+  const pin=randPin();
+  try{
+    const res=await api('adminUpdate',{phone:c.phone,pin});
+    if(!res.ok){ if(w) w.close(); toast(errText(res.error)); return; }
+    const url=waInvite(c.phone,c.name,pin);
+    if(w) w.location.href=url;
+    document.getElementById('pinmsg').innerHTML=`<div class="small" style="margin:10px 0 8px">New PIN <b>${pin}</b> is set. ${w?'WhatsApp opened with the message ready: press send.':'Open WhatsApp to send it:'}</div>
+      <a class="btn wa sm" target="_blank" rel="noopener" href="${url}">💬 ${w?'Open WhatsApp again':'Send login on WhatsApp'}</a>`;
+    document.getElementById('accessCard').scrollIntoView({behavior:'smooth',block:'center'});
+    toast('New PIN set ✓');
+  }catch(e){ if(w) w.close(); toast('No connection.'); }
 }
 
 /* =========================================================

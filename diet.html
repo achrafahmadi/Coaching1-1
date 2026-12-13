@@ -756,6 +756,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbyvGrlGJZoQi6-0fZWcANBD
 let syncState = 'idle'; // idle | saving | ok | off
 function syncChip(){
   if(!API_URL||!S.auth) return '';
+  if(S.pinGone) return `<button class="chip" style="font-size:12px;background:var(--gold-l)" onclick="askNewPin()">🔑 ${tx('Enter new PIN','دخل الرمز الجديد')}</button>`;
   const m={saving:['⏳',tx('Saving…','كنحفظو…')],ok:['☁️',tx('Saved','محفوظ')],off:['📴',tx('Saved on phone','محفوظ فالتيليفون')],idle:['☁️','']}[syncState];
   return `<div class="chip" style="font-size:12px">${m[0]} ${m[1]}</div>`;
 }
@@ -786,7 +787,7 @@ function push(event){
 }
 let flushing=false;
 async function flush(){
-  if(flushing||!API_URL||!S.auth) return; flushing=true; syncState='saving'; updChip();
+  if(flushing||!API_URL||!S.auth||S.pinGone) return; flushing=true; syncState='saving'; updChip();
   try{
     await null;
     do{
@@ -802,7 +803,9 @@ async function flush(){
           if(turnedOn) setTimeout(()=>toast(tx('🏋️ Achraf unlocked your training program','🏋️ أشرف فتح ليك برنامج التمارين')),400); } }
     }while(syncQueue.length);
     S.dirty=false; save(); syncState='ok';
-  }catch(e){ syncState='off'; }
+  }catch(e){ syncState='off';
+    if(e&&(e.message==='wrong_pin'||e.message==='locked')){ S.pinGone=true; save(); setTimeout(askNewPin,300); }   // stop retrying: every wrong try counts toward a lock
+  }
   flushing=false; updChip();
 }
 function applyCoachUpdate(u){
@@ -818,7 +821,31 @@ function applyCoachUpdate(u){
   render(); setTimeout(()=>toast(tx('📋 Achraf updated your plan','📋 أشرف حدّث البلان ديالك')),300);
 }
 function updChip(){const el=document.getElementById('sync');if(el)el.innerHTML=syncChip()}
-const retrySync=()=>{if(S.auth&&(S.dirty||syncQueue.length)&&navigator.onLine!==false)flush()};
+const retrySync=()=>{if(S.auth&&!S.pinGone&&(S.dirty||syncQueue.length)&&navigator.onLine!==false)flush()};
+// Achraf set a new PIN: ask for it once, keep everything that is saved on the phone, then carry on syncing.
+function askNewPin(){
+  if(!S.auth||!S.pinGone||document.getElementById('pinSheet')) return;
+  const ov=document.createElement('div');ov.className='ov';ov.id='pinSheet';
+  ov.innerHTML=`<div class="sheet"><div class="grab"></div><h3>🔑 ${tx('Enter your new PIN','دخل الرمز السري الجديد')}</h3>
+    <p class="sub">${tx('Achraf sent you a new PIN on WhatsApp. Enter it to keep saving your progress. Everything on this phone is kept.','أشرف صيفط ليك رمز سري جديد فالواتساب. دخلو باش يبقى التقدم ديالك يتحفظ. كلشي اللي فالتيليفون باقي.')}</p>
+    <input class="fld" id="np" inputmode="numeric" maxlength="4" placeholder="••••" dir="ltr" style="width:100%;font-size:24px;letter-spacing:8px;text-align:center;margin-bottom:8px">
+    <div id="npErr" class="sub" style="color:var(--red);min-height:18px"></div>
+    <button class="btn2" style="width:100%;margin:0 0 8px;background:var(--navy);color:#fff" id="npGo">${tx('Continue','كمل')}</button>
+    <button class="btn2" style="width:100%;margin:0" id="npLater">${tx('Later','من بعد')}</button></div>`;
+  document.body.appendChild(ov);
+  const inp=ov.querySelector('#np'), err=ov.querySelector('#npErr'), go=ov.querySelector('#npGo');
+  ov.querySelector('#npLater').onclick=()=>ov.remove();
+  go.onclick=async()=>{
+    const pin=inp.value.trim(); if(!/^\d{4}$/.test(pin)){err.textContent=tx('The PIN has 4 digits.','الرمز فيه 4 أرقام.');return}
+    go.disabled=true; err.textContent='';
+    try{ const res=await api({action:'login',phone:S.auth.phone,pin});
+      if(res.ok){ S.auth.pin=pin; delete S.pinGone; save(); ov.remove(); toast(tx('✓ PIN updated','✓ الرمز تبدل')); S.dirty=true; flush(); }
+      else err.textContent=res.error==='locked'?tx('Too many tries. Wait 15 minutes, or ask Achraf to send a new PIN.','بزاف ديال المحاولات. تسنى 15 دقيقة ولا طلب من أشرف رمز جديد.'):tx('Wrong PIN. Check the WhatsApp message from Achraf.','الرمز غالط. شوف الميساج ديال أشرف فالواتساب.');
+    }catch(e){ err.textContent=tx('No connection. Try again when you are online.','ما كاينش الكونيكسيون. عاود ملي يكون عندك النت.'); }
+    go.disabled=false;
+  };
+  setTimeout(()=>inp.focus(),300);
+}
 window.addEventListener('online',retrySync);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)retrySync()});
 setInterval(retrySync,60000);
@@ -1033,6 +1060,7 @@ function coachCard(){
 applyDir();
 render();
 if(S.auth)flush(); // also picks up any plan changes made by the coach
+if(S.auth&&S.pinGone) setTimeout(askNewPin,800);
 </script>
 </body>
 </html>
