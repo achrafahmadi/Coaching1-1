@@ -6,6 +6,11 @@
 <title>Diet Generator — Achraf Ahmadi Coaching</title>
 <meta name="description" content="Free personalised diet plan by Achraf Ahmadi Coaching — your macros, meals and grams to weigh.">
 <meta name="theme-color" content="#0D1B2A">
+<link rel="manifest" href="/diet.webmanifest">
+<link rel="apple-touch-icon" href="/diet-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Diet">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -751,12 +756,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbyvGrlGJZoQi6-0fZWcANBD
 let syncState = 'idle'; // idle | saving | ok | off
 function syncChip(){
   if(!API_URL||!S.auth) return '';
-  const m={saving:['⏳',tx('Saving…','كنحفظو…')],ok:['☁️',tx('Saved','محفوظ')],off:['⚠️',tx('Offline','بلا نت')],idle:['☁️','']}[syncState];
+  const m={saving:['⏳',tx('Saving…','كنحفظو…')],ok:['☁️',tx('Saved','محفوظ')],off:['📴',tx('Saved on phone','محفوظ فالتيليفون')],idle:['☁️','']}[syncState];
   return `<div class="chip" style="font-size:12px">${m[0]} ${m[1]}</div>`;
 }
 async function api(body){
-  const r=await fetch(API_URL,{method:'POST',body:JSON.stringify(body)});
-  return r.json();
+  const ac=new AbortController(), t=setTimeout(()=>ac.abort(),25000);   // a stuck connection must not block saving
+  try{ const r=await fetch(API_URL,{method:'POST',body:JSON.stringify(body),signal:ac.signal}); return await r.json(); }
+  finally{ clearTimeout(t); }
 }
 function summary(){
   const p=S.profile; if(!p) return {name:S.auth&&S.auth.name};
@@ -768,11 +774,14 @@ function summary(){
     mealsLogged:Object.values(S.log).reduce((a,l)=>a+l.done.length,0),perfectDays:Object.keys(S.log).filter(dayComplete).length,
     streak:streak(),xp:S.xp,level:lv.i+1+' '+LEVELS[Math.min(lv.i,LEVELS.length-1)][0],plan,lang:LANG};
 }
-const syncQueue=[];
+// Activity waiting to be sent is kept on the phone, so nothing is lost if the app is closed offline.
+const QKEY='aac-diet-q';
+const syncQueue=(()=>{try{return (JSON.parse(localStorage.getItem(QKEY))||[]).filter(Boolean)}catch(e){return []}})();
+function saveQ(){try{localStorage.setItem(QKEY,JSON.stringify(syncQueue.filter(Boolean)))}catch(e){}}
 function push(event){
   S.dirty=true; save();
   if(!API_URL||!S.auth) return;
-  if(event) syncQueue.push(event);
+  if(event){ syncQueue.push(event); saveQ(); }
   flush();
 }
 let flushing=false;
@@ -781,11 +790,12 @@ async function flush(){
   try{
     await null;
     do{
-      const ev=syncQueue.shift();
+      const ev=syncQueue[0];   // removed only once the server has it
       const st={...S}; delete st.auth; delete st.training; delete st.tdraft;
       const pf=pendingFocus; const res=await api({action:'sync',phone:S.auth.phone,pin:S.auth.pin,state:st,summary:summary(),event:ev,...(pf?{setFocus:pf}:{})});
       if(res.ok&&pf===pendingFocus) pendingFocus=null;
-      if(!res.ok){ if(ev) syncQueue.unshift(ev); throw new Error(res.error); }
+      if(!res.ok) throw new Error(res.error);
+      syncQueue.shift(); saveQ();
       if(res.coachUpdate){ applyCoachUpdate(res.coachUpdate); syncQueue.push(null); }
       if('training' in res){ const was=JSON.stringify(S.training||null), now=JSON.stringify(res.training||null);
         if(was!==now){ const turnedOn=!S.training&&res.training; if(S.training&&res.training&&S.training.focus!==res.training.focus){delete S.tdraft;tDay=null;setTimeout(()=>toast('🎯 '+res.training.prog.focus),300)} S.training=res.training||null; save(); render();
@@ -808,7 +818,11 @@ function applyCoachUpdate(u){
   render(); setTimeout(()=>toast(tx('📋 Achraf updated your plan','📋 أشرف حدّث البلان ديالك')),300);
 }
 function updChip(){const el=document.getElementById('sync');if(el)el.innerHTML=syncChip()}
-window.addEventListener('online',()=>{if(S.dirty)flush()});
+const retrySync=()=>{if(S.auth&&(S.dirty||syncQueue.length)&&navigator.onLine!==false)flush()};
+window.addEventListener('online',retrySync);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)retrySync()});
+setInterval(retrySync,60000);
+if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) navigator.serviceWorker.register('/diet-sw.js',{scope:'/diet'}).catch(()=>{});
 
 /* ---------- login screen ---------- */
 let loginErr='', loginBusy=false;
