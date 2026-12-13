@@ -79,7 +79,9 @@ table{width:100%;border-collapse:collapse}
 .mac3 div{border-radius:12px;padding:10px;text-align:center}
 .mac3 b{display:block;font-size:17px;font-weight:800}
 .mac3 span{font-size:11px;font-weight:700}
-.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.form label>*,.form label .fld{min-width:0}
+.form .fld{width:100%}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
 .form .full{grid-column:1/-1}
 .form .fld{color:var(--navy);font-weight:600}
@@ -111,7 +113,11 @@ textarea.fld{min-height:110px;resize:vertical;width:100%}
 .login .fld{width:100%;margin:14px 0 10px;text-align:center}
 .login .btn{width:100%;justify-content:center}
 
+/* iPhone zooms in on inputs under 16px, which shifts the page under your finger */
 @media (max-width:860px){
+  .fld,select.fld,textarea.fld{font-size:16px}
+  .modal{padding:18px 14px}
+  .ov{padding:16px 10px}
   .grid{grid-template-columns:1fr}
   .tiles{grid-template-columns:repeat(2,1fr)}
   .list .hide-m{display:none}
@@ -449,7 +455,6 @@ function addRender(err){
   window._form='add';
   document.querySelector('.ov')?.remove();
   const a=addDraft, ov=document.createElement('div'); ov.className='ov';
-  ov.onclick=e=>{if(e.target===ov)closeAdd()};
   ov.innerHTML=`<div class="modal"><div class="top" style="margin-bottom:10px"><h1 style="font-size:20px">Add a client</h1><div class="sp"></div><button class="btn ghost sm" onclick="closeAdd()">✕</button></div>
     <div class="form">
       <label class="full">Name<input class="fld" value="${esc(a.name)}" oninput="addDraft.name=this.value" placeholder="e.g. Yassine Benali"></label>
