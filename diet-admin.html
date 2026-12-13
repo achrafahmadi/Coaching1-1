@@ -127,6 +127,7 @@ textarea.fld{min-height:110px;resize:vertical;width:100%}
 </head>
 <body>
 <div id="root"></div>
+<script src="/diet-pdf.js"></script>
 <script>
 /* =========================================================
    CONFIG — must be the same Web app URL as in diet.html
@@ -346,6 +347,7 @@ function clientView(){
         <div class="card"><h2>Plan ${c.hasPlan?'':'<span class="tag warn">client has no plan yet</span>'}</h2>
           ${profileForm(edit,'edit')}
           <button class="btn" style="margin-top:14px;width:100%;justify-content:center" id="savePlan" onclick="savePlan()">Save plan</button>
+          <button class="btn gold" style="margin-top:8px;width:100%;justify-content:center" onclick="DietPdf.openPlanPdf(cur.name,edit,cur.choices)">⬇︎ Download PDF plan</button>
           <div class="small muted" style="margin-top:8px">The client's app switches to this plan the next time they open it.</div></div>
         <div class="card"><h2>Coach notes</h2><textarea class="fld" id="notes" placeholder="Only you see these. Bloodwork, injuries, check-in notes…">${esc(c.notes)}</textarea>
           <button class="btn ghost sm" style="margin-top:8px" onclick="saveNotes()">Save notes</button></div>
@@ -485,6 +487,7 @@ async function createClient(){
       <div style="font-size:40px">✅</div><h1 style="font-size:20px">${esc(a.name)} is added</h1>
       <p class="muted">Send them their login. They open ${APP_URL.replace('https://','')}, enter +${norm} and PIN <b>${esc(a.pin)}</b>${a.withPlan?', and their plan is already there':''}.</p>
       <a class="btn wa" target="_blank" rel="noopener" href="${waInvite(norm,a.name,a.pin)}">💬 Send login on WhatsApp</a>
+      ${a.withPlan?`<div style="margin-top:8px"><button class="btn gold" onclick="DietPdf.openPlanPdf(addDraft.name,addDraft.profile,null)">⬇︎ Download PDF plan</button></div>`:''}
       <div style="margin-top:12px"><button class="btn ghost sm" onclick="closeAdd();openClient('${norm}')">Open client</button>
       <button class="btn ghost sm" onclick="closeAdd()">Done</button></div></div>`;
     clients=null; if(!location.hash) loadList();

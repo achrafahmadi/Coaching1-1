@@ -313,6 +313,7 @@ function clientView_(r, full) {
     o.coachRev = (st && st.coachRev) || 0;
     o.log = Object.keys(log).sort().slice(-35).map(d => ({ date: d, type: log[d].type, done: (log[d].done || []).length }));
     o.badges = (st && st.badges) || [];
+    o.choices = (st && st.choices) || {};
   }
   return o;
 }
