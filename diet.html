@@ -622,7 +622,7 @@ async function flush(){
       const st={...S}; delete st.auth;
       const res=await api({action:'sync',phone:S.auth.phone,pin:S.auth.pin,state:st,summary:summary(),event:ev});
       if(!res.ok){ if(ev) syncQueue.unshift(ev); throw new Error(res.error); }
-      if(res.coachUpdate&&res.coachUpdate.profile){ applyCoachUpdate(res.coachUpdate); syncQueue.push(null); }
+      if(res.coachUpdate){ applyCoachUpdate(res.coachUpdate); syncQueue.push(null); }
     }while(syncQueue.length);
     S.dirty=false; save(); syncState='ok';
   }catch(e){ syncState='off'; }
@@ -630,8 +630,10 @@ async function flush(){
 }
 function applyCoachUpdate(u){
   // Achraf changed this client's plan from the admin page: his version wins.
-  S.profile={...(S.profile||{}),...u.profile}; S.coachRev=u.coachRev; draft=null; save();
-  const L=dayLog(); if(!L.done.length) L.type=S.profile.days>0?'T':'R';
+  if(u.profile) S.profile={...(S.profile||{}),...u.profile};
+  if(u.choices) S.choices=u.choices;
+  S.coachRev=u.coachRev; draft=null; save();
+  if(S.profile){const L=dayLog(); if(!L.done.length) L.type=S.profile.days>0?'T':'R';}
   render(); setTimeout(()=>toast(tx('📋 Achraf updated your plan','📋 أشرف حدّث البلان ديالك')),300);
 }
 function updChip(){const el=document.getElementById('sync');if(el)el.innerHTML=syncChip()}

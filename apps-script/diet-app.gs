@@ -221,9 +221,10 @@ function sync_(req) {
     const server = parseState_(sh.getRange(row, col_('State (do not edit)')).getValue());
     const srvRev = (server && server.coachRev) || 0;
     if (srvRev > (req.state.coachRev || 0)) {
-      req.state.profile = server.profile;
+      if (server.profile) req.state.profile = server.profile;
+      if (server.choices) req.state.choices = server.choices;
       req.state.coachRev = srvRev;
-      coachUpdate = { profile: server.profile, coachRev: srvRev };
+      coachUpdate = { profile: server.profile || null, choices: server.choices || null, coachRev: srvRev };
     }
   }
 
@@ -360,6 +361,21 @@ function cleanProfile_(p) {
   ['age', 'weight', 'height', 'days', 'carbAdj'].forEach(k => { if (o[k] !== undefined) o[k] = Number(o[k]); });
   return o;
 }
+// Food choices: { T|H|R: { mealIndex: { P|C|F: food name } } }
+function cleanChoices_(c) {
+  if (!c || typeof c !== 'object') return null;
+  const out = {};
+  ['T', 'H', 'R'].forEach(d => {
+    if (!c[d] || typeof c[d] !== 'object') return;
+    out[d] = {};
+    Object.keys(c[d]).forEach(i => {
+      if (!/^\d{1,2}$/.test(i) || !c[d][i]) return;
+      out[d][i] = {};
+      ['P', 'C', 'F'].forEach(k => { if (typeof c[d][i][k] === 'string') out[d][i][k] = c[d][i][k].slice(0, 60); });
+    });
+  });
+  return out;
+}
 function writeSummary_(sh, row, s) {
   if (!s) return;
   const set = (k, v) => { if (v !== undefined && v !== null) sh.getRange(row, col_(k)).setValue(v); };
@@ -427,19 +443,26 @@ function adminUpdate_(req) {
     changes.push('PIN');
   }
   const profile = cleanProfile_(req.profile);
-  if (profile) {
+  const choices = cleanChoices_(req.choices);
+  if (profile || choices) {
     const cell = sh.getRange(row, col_('State (do not edit)'));
     const st = parseState_(cell.getValue()) ||
       { choices: {}, log: {}, xp: 0, badges: [], shop: {}, weights: {}, upsell: { shown: [] } };
-    st.profile = Object.assign({}, st.profile || {}, profile);
-    st.coachRev = (st.coachRev || 0) + 1;
-    if (!Object.keys(st.weights || {}).length && st.profile.weight) {
-      st.weights = {};
-      st.weights[Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd')] = st.profile.weight;
+    if (profile) {
+      st.profile = Object.assign({}, st.profile || {}, profile);
+      if (!Object.keys(st.weights || {}).length && st.profile.weight) {
+        st.weights = {};
+        st.weights[Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd')] = st.profile.weight;
+      }
+      writeSummary_(sh, row, req.summary);
+      changes.push('plan (' + [st.profile.goal, st.profile.weight + ' kg', 'carb adj ' + (st.profile.carbAdj || 0) + ' g'].join(' | ') + ')');
     }
+    if (choices) {
+      st.choices = choices;
+      changes.push('foods');
+    }
+    st.coachRev = (st.coachRev || 0) + 1;
     cell.setValue(JSON.stringify(st));
-    writeSummary_(sh, row, req.summary);
-    changes.push('plan (' + [st.profile.goal, st.profile.weight + ' kg', 'carb adj ' + (st.profile.carbAdj || 0) + ' g'].join(' | ') + ')');
   }
   if (changes.length) logActivity_(phone, name, 'coach', '', 'Coach updated ' + changes.join(', '));
   return { ok: true };

@@ -206,5 +206,5 @@
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
   }
 
-  window.DietPdf = { planHtml, openPlanPdf, dayPlan, targets };
+  window.DietPdf = { planHtml, openPlanPdf, dayPlan, targets, FOODS, TMEALS, RMEALS };
 })();

@@ -123,6 +123,19 @@ textarea.fld{min-height:110px;resize:vertical;width:100%}
   .list .hide-m{display:none}
   .kpis{grid-template-columns:repeat(2,1fr)}
 }
+.fd-tabs{display:flex;gap:6px;margin-bottom:12px}
+.fd-tabs button{flex:1;border-radius:10px;padding:8px;font-weight:700;background:#fff;box-shadow:inset 0 0 0 1px var(--line);color:var(--navy)}
+.fd-tabs button.on{background:var(--navy);color:#fff;box-shadow:none}
+.fd-meal{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.fd-meal .mh{display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin-bottom:6px}
+.fd-meal .mh span{color:var(--muted);font-weight:600}
+.fd-row{display:grid;grid-template-columns:36px minmax(0,1fr) 62px;gap:8px;align-items:center;margin:5px 0}
+.fd-row .k{font-size:10px;font-weight:800;color:#fff;border-radius:6px;text-align:center;padding:4px 0}
+.fd-row .kP{background:#2F80C0}.fd-row .kC{background:#2E9E57}.fd-row .kF{background:#E58A2B}
+.fd-row select{padding:8px 10px;width:100%}
+.fd-row .g{text-align:right;font-weight:800;font-size:14px}
+.fd-row select.chg{border-color:var(--gold);background:var(--gold-l)}
+@media(max-width:640px){.fd-row select{font-size:16px}}
 </style>
 </head>
 <body>
@@ -292,7 +305,7 @@ async function loadClient(phone){
   try{
     const res=await api('adminClient',{phone});
     if(!res.ok){toast(errText(res.error));location.hash='';return}
-    cur=res.client; edit=cur.profile?{...cur.profile}:defaultProfile(cur); clientView();
+    cur=res.client; edit=cur.profile?{...cur.profile}:defaultProfile(cur); foodDraft=JSON.parse(JSON.stringify(cur.choices||{})); foodDay=(+edit.days>0)?'T':'R'; clientView();
   }catch(e){ if(PW) toast('No connection.'); }
 }
 let edit=null;
@@ -317,7 +330,7 @@ function macrosHtml(p){
     <div style="background:var(--fat-l);color:var(--fat)"><b>${t.T.F}g</b><span>Fat</span></div></div>
     <div class="small muted" style="margin-top:8px">Maintenance ${nf(t.tdee)} kcal · Rest days ${nf(t.R.kcal)} kcal (${t.R.C}g carbs)</div>`;
 }
-function refreshMacros(){ const el=document.getElementById('macros'); if(el) el.innerHTML=macrosHtml(window._form==='add'?addDraft.profile:edit); }
+function refreshMacros(){ const el=document.getElementById('macros'); if(el) el.innerHTML=macrosHtml(window._form==='add'?addDraft.profile:edit); if(window._form!=='add') renderFoods(); }
 
 function clientView(){
   window._form='edit';
@@ -347,8 +360,9 @@ function clientView(){
         <div class="card"><h2>Plan ${c.hasPlan?'':'<span class="tag warn">client has no plan yet</span>'}</h2>
           ${profileForm(edit,'edit')}
           <button class="btn" style="margin-top:14px;width:100%;justify-content:center" id="savePlan" onclick="savePlan()">Save plan</button>
-          <button class="btn gold" style="margin-top:8px;width:100%;justify-content:center" onclick="DietPdf.openPlanPdf(cur.name,edit,cur.choices)">⬇︎ Download PDF plan</button>
+          <button class="btn gold" style="margin-top:8px;width:100%;justify-content:center" onclick="DietPdf.openPlanPdf(cur.name,edit,foodDraft)">⬇︎ Download PDF plan</button>
           <div class="small muted" style="margin-top:8px">The client's app switches to this plan the next time they open it.</div></div>
+        <div class="card" id="foodsCard">${foodsHtml()}</div>
         <div class="card"><h2>Coach notes</h2><textarea class="fld" id="notes" placeholder="Only you see these. Bloodwork, injuries, check-in notes…">${esc(c.notes)}</textarea>
           <button class="btn ghost sm" style="margin-top:8px" onclick="saveNotes()">Save notes</button></div>
         <div class="card"><h2>Login</h2>
@@ -419,9 +433,52 @@ function logStrip(log){
 async function savePlan(){
   const b=document.getElementById('savePlan'); b.disabled=true; b.textContent='Saving…';
   try{
-    const res=await api('adminUpdate',{phone:cur.phone,profile:edit,summary:summaryOf(edit)});
+    const res=await api('adminUpdate',{phone:cur.phone,profile:edit,summary:summaryOf(edit),...(foodsDirty()?{choices:foodDraft}:{})});
     if(res.ok){toast('Plan saved ✓');clients=null;loadClient(cur.phone)} else {toast(errText(res.error));b.disabled=false;b.textContent='Save plan'}
   }catch(e){b.disabled=false;b.textContent='Save plan'}
+}
+/* ---------- Meals & foods: coach picks the food for each slot ---------- */
+let foodDraft={}, foodDay='T';
+const pickOf=(ch,d,i,k)=>ch&&ch[d]&&ch[d][i]&&ch[d][i][k];
+function foodsDirty(){return JSON.stringify(foodDraft)!==JSON.stringify(cur.choices||{})}
+function foodsHtml(){
+  if(!edit) return '';
+  const p={...edit,days:+edit.days||0,carbAdj:+edit.carbAdj||0};
+  if(foodDay==='T'&&!p.days) foodDay='R';
+  const meals=foodDay==='T'?DietPdf.TMEALS:DietPdf.RMEALS;
+  let plan=[]; try{plan=DietPdf.dayPlan(p,foodDraft,foodDay)}catch(e){}
+  const names={P:'PRO',C:'CHO',F:'FAT'};
+  const body=plan.map((pm,i)=>{
+    const rows=pm.rows.filter(r=>!r.or);
+    return `<div class="fd-meal"><div class="mh">${esc(meals[i].n[0])}<span>${pm.kcal} kcal</span></div>
+      ${rows.map(r=>{const k=r.k, def=meals[i].d[['P','C','F'].indexOf(k)], chosen=pickOf(foodDraft,foodDay,i,k)||def;
+        return `<div class="fd-row"><div class="k k${k}">${names[k]}</div>
+          <select class="fld ${chosen!==def?'chg':''}" onchange="setFood(${i},'${k}',this.value)">${DietPdf.FOODS[k].map(f=>`<option value="${esc(f.n)}" ${f.n===chosen?'selected':''}>${esc(f.n)}</option>`).join('')}</select>
+          <div class="g">${r.g} ${r.f.unit==='ML'?'ml':'g'}</div></div>`}).join('')}</div>`}).join('');
+  const total=plan.reduce((a,m)=>a+m.kcal,0), dirty=foodsDirty();
+  return `<h2>Meals & foods</h2>
+    <div class="fd-tabs">${p.days?`<button class="${foodDay==='T'?'on':''}" onclick="foodDay='T';renderFoods()">Training day</button>`:''}<button class="${foodDay==='R'?'on':''}" onclick="foodDay='R';renderFoods()">Rest day</button></div>
+    ${body}
+    <div class="small muted" style="margin:4px 0 10px">Day total: <b>${total.toLocaleString('en-US')} kcal</b>. Grams update to keep each meal on target. Gold = changed from the default.</div>
+    <button class="btn" style="width:100%;justify-content:center" id="saveFoods" onclick="saveFoods()" ${dirty?'':'disabled'}>${dirty?'Save foods':'Foods saved'}</button>
+    ${dirty?`<button class="btn ghost sm" style="margin-top:8px;width:100%;justify-content:center" onclick="foodDraft=JSON.parse(JSON.stringify(cur.choices||{}));renderFoods()">Undo changes</button>`:''}
+    <button class="btn ghost sm" style="margin-top:8px;width:100%;justify-content:center" onclick="resetFoods()">Back to default foods (${foodDay==='T'?'training':'rest'} day)</button>
+    <div class="small muted" style="margin-top:8px">The PDF uses these foods. The client's app switches to them the next time they open it.</div>`;
+}
+function renderFoods(){const el=document.getElementById('foodsCard'); if(el) el.innerHTML=foodsHtml()}
+function setFood(i,k,name){
+  const days=foodDay==='R'?['R']:['T','H'];   // training and high-carb days share foods, like in the app
+  days.forEach(d=>{foodDraft[d]=foodDraft[d]||{};foodDraft[d][i]=foodDraft[d][i]||{};foodDraft[d][i][k]=name});
+  renderFoods();
+}
+function resetFoods(){(foodDay==='R'?['R']:['T','H']).forEach(d=>delete foodDraft[d]); renderFoods()}
+async function saveFoods(){
+  const b=document.getElementById('saveFoods'); b.disabled=true; b.textContent='Saving…';
+  try{
+    const res=await api('adminUpdate',{phone:cur.phone,choices:foodDraft});
+    if(res.ok){cur.choices=JSON.parse(JSON.stringify(foodDraft));toast('Foods saved ✓');renderFoods()}
+    else {toast(errText(res.error));renderFoods()}
+  }catch(e){renderFoods()}
 }
 async function saveNotes(){
   const notes=document.getElementById('notes').value;
