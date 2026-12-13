@@ -201,6 +201,23 @@ a{color:inherit}
 .fld{width:100%;border:0;background:var(--bg);border-radius:14px;padding:14px;font:inherit;font-size:17px;font-weight:700;color:var(--navy);margin-top:8px;outline:none}
 .fld:focus{box-shadow:0 0 0 2px var(--navy)}
 .nav button{font-size:10px}
+.tx-day{display:flex;align-items:center;gap:12px;width:100%;text-align:start}
+.tx-day .ic{width:44px;height:44px;border-radius:14px;background:var(--bg);display:grid;place-items:center;font-size:22px;flex:none}
+.tx-day b{display:block;font-size:15px}.tx-day span{font-size:12px;color:var(--muted);font-weight:600}
+.tx-next{background:var(--navy);color:#fff}.tx-next span{color:#C8CEDA}.tx-next .ic{background:rgba(255,255,255,.12)}
+.ex-h{font-weight:800;font-size:15px}.ex-m{font-size:12px;color:var(--muted);font-weight:700;margin:3px 0 2px}
+.ex-note{font-size:12px;color:#7A5C12;background:var(--gold-l);border-radius:10px;padding:6px 9px;margin:6px 0}
+.ex-last{font-size:12px;font-weight:600;color:var(--muted);margin:6px 0 4px}.ex-last b{color:var(--navy)}
+.ex-up{font-size:12px;font-weight:800;color:#1E8A4C;margin-bottom:4px}
+.set{display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;align-items:center;margin:6px 0}
+.set .n{font-size:12px;font-weight:800;color:var(--muted)}
+.set label{position:relative;display:block}
+.set input{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:12px;padding:11px 34px 11px 12px;font:inherit;font-size:16px;font-weight:800;background:#fff;color:var(--navy);outline:none}
+.set input:focus{border-color:var(--gold)}
+.set input::placeholder{color:#B9BFCC;font-weight:700}
+.set input.f{background:#F1FAF4;border-color:#BFE3CC}
+.set label i{position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);font-style:normal;font-size:11px;font-weight:800;color:var(--muted)}
+html[dir=rtl] .set input{padding:11px 12px 11px 34px}
 </style>
 <script src="/track.js" defer></script>
 </head>
@@ -310,7 +327,7 @@ const vl=v=>AR()?(VAL[v]||v):v;
    STATE
 ========================================================= */
 const KEY='aac-diet-v1';
-const defaultState=()=>({profile:null, choices:{}, log:{}, xp:0, badges:[], shop:{}, weights:{}, auth:null, upsell:{shown:[]}});
+const defaultState=()=>({profile:null, choices:{}, log:{}, xp:0, badges:[], shop:{}, weights:{}, auth:null, upsell:{shown:[]}, tlog:[], tbest:{}});
 let S = {...defaultState(), ...(load()||{})};
 function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -561,7 +578,87 @@ function resetAll(){
   const ov=document.createElement('div');ov.className='ov';ov.onclick=e=>{if(e.target===ov)ov.remove()};
   ov.innerHTML=`<div class="sheet"><div class="grab"></div><h3>${tx('Reset everything?','تمسح كلشي؟')}</h3><p class="sub">${tx('Your plan, XP, streak and badges will be deleted.','البلان، XP، الستريك والبادجات غادي يتمسحو.')}</p><button class="btn2" style="width:100%;margin:0 0 8px;background:var(--red);color:#fff" id="yes">${tx('Yes, reset','إيه، مسح')}</button><button class="btn2" style="width:100%;margin:0" id="no">${tx('Cancel','لا، رجع')}</button></div>`;
   document.body.appendChild(ov);ov.querySelector('#no').onclick=()=>ov.remove();
-  ov.querySelector('#yes').onclick=()=>{const a=S.auth,cr=S.coachRev;S={...defaultState(),auth:a,coachRev:cr};push({type:'reset',date:today(),details:'Client reset their plan'});ov.remove();startWizard()};
+  ov.querySelector('#yes').onclick=()=>{const a=S.auth,cr=S.coachRev;S={...defaultState(),auth:a,coachRev:cr,training:S.training,tlog:S.tlog||[],tbest:S.tbest||{}};push({type:'reset',date:today(),details:'Client reset their plan'});ov.remove();startWizard()};
+}
+
+/* =========================================================
+   TRAINING (only for clients Achraf switched on)
+========================================================= */
+let tDay=null;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tProg=()=>S.training&&S.training.prog;
+const tWeek=()=>S.training&&S.training.start?Math.floor((new Date(today()+'T12:00:00')-new Date(S.training.start+'T12:00:00'))/864e5/7)+1:1;
+const topRep=r=>{const m=String(r).match(/(\d+)\D*$/);return m?+m[1]:0};
+const e1=(kg,r)=>kg>0&&r>0?kg*(1+r/30):0;
+const kgf=x=>(Math.round(x*100)/100).toString();
+function lastOf(name,skipToday){for(let i=(S.tlog||[]).length-1;i>=0;i--){const s=S.tlog[i];if(skipToday&&s.d===today()&&s.day===tDay)continue;const x=(s.x||[]).find(x=>x.n===name);if(x&&x.s.length)return {d:s.d,s:x.s}}return null}
+function nextDay(){const p=tProg(),L=S.tlog||[];if(!L.length)return p.days[0];const i=p.days.findIndex(d=>d.id===L[L.length-1].day);return p.days[(i+1)%p.days.length]||p.days[0]}
+const dShort=d=>new Date(d+'T12:00:00').toLocaleDateString(AR()?'ar-MA':'en-GB',{weekday:'short',day:'numeric',month:'short'});
+function trainView(){
+  const p=tProg(); if(tDay&&p.days.find(d=>d.id===tDay)) return sessionView(p.days.find(d=>d.id===tDay));
+  const wk=tWeek(), deload=wk%6===0, nx=nextDay(), L=S.tlog||[];
+  const lastDone=id=>{for(let i=L.length-1;i>=0;i--)if(L[i].day===id)return L[i].d;return null};
+  const bests=Object.entries(S.tbest||{}).sort((a,b)=>b[1].v-a[1].v).slice(0,6);
+  return `<div class="top"><div><div class="brand">${tx('TRAINING','التمرين')}</div><div class="hello">${esc(p.name)}</div></div>${langBtn()}</div>
+  <div class="quest">📅 ${tx('Week','السيمانة')} ${wk}${deload?' · '+tx('Deload week: half the sets, easy effort','سيمانة الراحة: نص السيريات، جهد خفيف'):''}</div>
+  <div class="card tx-next" style="padding:16px"><button class="tx-day" style="color:inherit" onclick="openT('${nx.id}')"><div class="ic">▶️</div><div style="flex:1"><span>${tx('Next workout','التمرين الجاي')}</span><b>${esc(nx.n)}</b></div><div style="font-size:20px">›</div></button></div>
+  ${p.days.map(d=>{const ld=lastDone(d.id);return `<div class="card" style="padding:14px 16px"><button class="tx-day" onclick="openT('${d.id}')"><div class="ic">🏋️</div><div style="flex:1"><b>${esc(d.n)}</b><span>${d.ex.length} ${tx('exercises','تمارين')} · ${ld?tx('last','آخر مرة')+' '+dShort(ld):tx('not done yet','مازال')}</span></div><div style="font-size:20px;color:var(--muted)">›</div></button></div>`}).join('')}
+  ${p.notes?`<details><summary>📖 ${tx('How to run the program','كيفاش تخدم البرنامج')}</summary><div class="in" dir="ltr" style="text-align:left">${esc(p.notes)}</div></details>`:''}
+  ${bests.length?`<div class="h2">🏆 ${tx('Personal bests','أحسن أرقام')}</div><div class="card">${bests.map(([n,b])=>`<div class="row-l"><span dir="ltr">${esc(n)}</span><b dir="ltr">${kgf(b.kg)} kg × ${b.r}</b></div>`).join('')}</div>`:''}
+  ${L.length?`<div class="h2">${tx('Recent workouts','آخر التمارين')} <small>${L.length}</small></div><div class="card">${L.slice(-6).reverse().map(s=>`<div class="row-l"><span>${esc(s.n||s.day)}</span><b>${dShort(s.d)} · ${(s.x||[]).reduce((a,x)=>a+x.s.length,0)} ${tx('sets','سيري')}</b></div>`).join('')}</div>`:''}
+  <div class="foot">${tx('ACHRAF AHMADI COACHING','أشرف أحمدي كوتشينگ')}</div>`;
+}
+function openT(id){
+  tDay=id; const p=tProg(), d=p.days.find(x=>x.id===id);
+  if(!S.tdraft||S.tdraft.day!==id||S.tdraft.date!==today()){
+    S.tdraft={day:id,date:today(),v:{}};
+    const done=(S.tlog||[]).find(s=>s.d===today()&&s.day===id);   // already logged today: edit it
+    if(done) d.ex.forEach((e,i)=>{const x=done.x.find(x=>x.n===e.n);if(x)x.s.forEach((st,k)=>S.tdraft.v[i+'-'+k]=[String(st[0]),String(st[1])])});
+    save();
+  }
+  render(); scrollTo({top:0});
+}
+function tIn(key,j,el){const v=S.tdraft.v[key]=S.tdraft.v[key]||['',''];v[j]=el.value;el.classList.toggle('f',!!el.value);save()}
+function sessionView(d){
+  const dr=S.tdraft||{v:{}}, wk=tWeek(), deload=wk%6===0;
+  return `<div class="top"><button class="chip" onclick="tDay=null;render()">← ${tx('Training','التمرين')}</button>${langBtn()}</div>
+  <div style="padding:0 20px 8px"><div class="hello">${esc(d.n)}</div><div class="ex-m">${tx('Week','السيمانة')} ${wk}${deload?' · '+tx('deload: do half the sets','راحة: دير نص السيريات'):''} · ${tx('Weights in kg','الأوزان بالكيلو')}</div></div>
+  ${d.ex.map((e,i)=>{
+    const last=lastOf(e.n,true), top=topRep(e.reps);
+    const hit=last&&top&&last.s.length>=e.sets&&last.s.every(st=>+st[1]>=top);
+    return `<div class="card" dir="ltr" style="text-align:left">
+      <div class="ex-h">${esc(e.n)}</div>
+      <div class="ex-m"><bdi dir="ltr">${e.sets} × ${esc(e.reps)}${e.rpe?' · RPE '+esc(e.rpe):''}</bdi>${e.rest?` · ${tx('rest','راحة')} <bdi dir="ltr">${esc(e.rest)}</bdi>`:''}</div>
+      ${e.note?`<div class="ex-note">${esc(e.note)}</div>`:''}
+      ${last?`<div class="ex-last">${tx('Last time','آخر مرة')} (${dShort(last.d)}): <b>${last.s.map(st=>kgf(+st[0])+'×'+st[1]).join(', ')}</b></div>`:''}
+      ${hit?`<div class="ex-up">💪 ${tx('You hit '+top+' reps on every set last time: add weight today','درتي '+top+' تكرارات ف كل سيري: زيد الوزن اليوم')}</div>`:''}
+      ${Array.from({length:e.sets},(_,k)=>{const key=i+'-'+k, v=dr.v[key]||['',''], ls=last&&last.s[Math.min(k,last.s.length-1)];
+        return `<div class="set"><div class="n">${tx('Set','سيري')} ${k+1}</div>
+          <label><input class="${v[0]?'f':''}" inputmode="decimal" placeholder="${ls?kgf(+ls[0]):'0'}" value="${esc(v[0])}" oninput="tIn('${key}',0,this)"><i>kg</i></label>
+          <label><input class="${v[1]?'f':''}" inputmode="numeric" placeholder="${ls?ls[1]:esc(e.reps)}" value="${esc(v[1])}" oninput="tIn('${key}',1,this)"><i>${tx('reps','تكرار')}</i></label></div>`}).join('')}
+    </div>`}).join('')}
+  <button class="done-btn" style="width:calc(100% - 40px);margin:4px 20px 10px" onclick="finishT()">✓ ${tx('Finish workout','سالي التمرين')}</button>
+  <div class="small" style="text-align:center;color:var(--muted);font-size:12px;font-weight:600;margin:0 20px">${tx('Empty kg uses last time\'s weight. Sets without reps are skipped.','إلا خليتي الكيلو خاوي كناخدو الوزن ديال آخر مرة. السيري بلا تكرارات ما كتحسبش.')}</div>
+  <div style="height:20px"></div>`;
+}
+function finishT(){
+  const p=tProg(), d=p.days.find(x=>x.id===tDay), dr=S.tdraft||{v:{}};
+  const x=[];
+  d.ex.forEach((e,i)=>{const last=lastOf(e.n,true), s=[];
+    for(let k=0;k<e.sets;k++){const v=dr.v[i+'-'+k]||['',''], r=parseInt(v[1],10);
+      let kg=parseFloat(String(v[0]).replace(',','.')); if(isNaN(kg)&&last){const ls=last.s[Math.min(k,last.s.length-1)];kg=+ls[0]}
+      if(r>0&&r<100&&kg>=0&&kg<1000) s.push([Math.round(kg*100)/100,r]);}
+    if(s.length) x.push({n:e.n,s});});
+  if(!x.length){toast(tx('Enter the reps of at least one set','دخل التكرارات ديال شي سيري على الأقل'));return}
+  S.tlog=(S.tlog||[]).filter(s=>!(s.d===today()&&s.day===d.id));
+  S.tlog.push({d:today(),day:d.id,n:d.n,x}); if(S.tlog.length>40) S.tlog=S.tlog.slice(-40);
+  S.tbest=S.tbest||{}; const prs=[];
+  x.forEach(e=>e.s.forEach(st=>{const v=e1(st[0],st[1]),b=S.tbest[e.n]; if(v&&(!b||v>b.v+0.01)){if(b&&!prs.includes(e.n))prs.push(e.n);S.tbest[e.n]={kg:st[0],r:st[1],v:Math.round(v*10)/10,d:today()}}}));
+  const sets=x.reduce((a,e)=>a+e.s.length,0);
+  delete S.tdraft; tDay=null;
+  push({type:'workout',date:today(),details:d.n+': '+sets+' sets'+(prs.length?' · PR: '+prs.join(', '):'')});
+  render(); scrollTo({top:0});
+  toast(prs.length?'🏆 '+tx('New best: ','رقم جديد: ')+prs[0]:'💪 '+tx('Workout saved','التمرين تسجل'));
 }
 
 /* =========================================================
@@ -571,12 +668,13 @@ function render(){
   const R=document.getElementById('root');
   if(API_URL&&!S.auth){loginView();return}
   if(draft||!S.profile){if(!draft)startWizard();else wizView();return}
-  const V={today:todayView,plan:planView,progress:progressView,shop:shopView,me:meView}[view]();
-  const tabs=[['today','🏠',tx('Today','اليوم')],['plan','📋',tx('Plan','البلان')],['progress','📈',tx('Progress','التقدم')],['shop','🛒',tx('Shop','الشوبينگ')],['me','🙋‍♂️',tx('Me','أنا')]];
+  if(view==='train'&&!(S.training&&S.training.prog)) view='today';
+  const V={today:todayView,plan:planView,train:trainView,progress:progressView,shop:shopView,me:meView}[view]();
+  const tabs=[['today','🏠',tx('Today','اليوم')],['plan','📋',tx('Plan','البلان')],...(S.training&&S.training.prog?[['train','🏋️',tx('Train','التمرين')]]:[]),['progress','📈',tx('Progress','التقدم')],['shop','🛒',tx('Shop','الشوبينگ')],['me','🙋‍♂️',tx('Me','أنا')]];
   setTimeout(maybeUpsell,0);
   R.innerHTML=`<div class="app">${V}</div><nav class="nav">${tabs.map(([k,i,l])=>`<button class="${view===k?'on':''}" onclick="go('${k}')"><span class="ni">${i}</span>${l}</button>`).join('')}</nav>`;
 }
-function go(v){view=v;wDraft=null;render();scrollTo({top:0,behavior:'smooth'})}
+function go(v){view=v;wDraft=null;if(v==='train')tDay=null;render();scrollTo({top:0,behavior:'smooth'})}
 
 
 
@@ -619,10 +717,13 @@ async function flush(){
     await null;
     do{
       const ev=syncQueue.shift();
-      const st={...S}; delete st.auth;
+      const st={...S}; delete st.auth; delete st.training; delete st.tdraft;
       const res=await api({action:'sync',phone:S.auth.phone,pin:S.auth.pin,state:st,summary:summary(),event:ev});
       if(!res.ok){ if(ev) syncQueue.unshift(ev); throw new Error(res.error); }
       if(res.coachUpdate){ applyCoachUpdate(res.coachUpdate); syncQueue.push(null); }
+      if('training' in res){ const was=JSON.stringify(S.training||null), now=JSON.stringify(res.training||null);
+        if(was!==now){ const turnedOn=!S.training&&res.training; S.training=res.training||null; if(!S.training&&view==='train')view='today'; save(); render();
+          if(turnedOn) setTimeout(()=>toast(tx('🏋️ Achraf unlocked your training program','🏋️ أشرف فتح ليك برنامج التمارين')),400); } }
     }while(syncQueue.length);
     S.dirty=false; save(); syncState='ok';
   }catch(e){ syncState='off'; }
@@ -668,7 +769,7 @@ async function doLogin(){
     const keepLang=LANG;
     if(res.state){S={...defaultState(),...res.state}}
     else if(!res.isNew){S={...defaultState()}}
-    S.auth={phone,pin,name:res.name||name}; delete S.authDraft; save();
+    S.auth={phone,pin,name:res.name||name}; S.training=res.training||null; delete S.authDraft; save();
     if(keepLang!==LANG)applyDir();
     render(); if(S.profile) toast(tx('Welcome back, ','مرحبا بيك مرة أخرى، ')+S.auth.name+' 👋');
     push(null);

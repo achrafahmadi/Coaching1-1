@@ -136,6 +136,27 @@ textarea.fld{min-height:110px;resize:vertical;width:100%}
 .fd-row .g{text-align:right;font-weight:800;font-size:14px}
 .fd-row select.chg{border-color:var(--gold);background:var(--gold-l)}
 @media(max-width:640px){.fd-row select{font-size:16px}}
+
+.tag.gold{background:var(--gold-l);color:#7A5C12}
+.pg-day{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;background:#fff}
+.pg-day .dh{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.pg-ex{display:grid;grid-template-columns:minmax(0,3fr) 54px 72px 56px 84px minmax(0,2fr) auto;gap:6px;align-items:center;margin:5px 0}
+.pg-ex .fld{padding:7px 8px;font-size:13px;border-radius:9px;width:100%}
+.pg-head{font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.pg-ex .ctl{display:flex;gap:2px}
+.pg-ex .pf span{display:none}
+.pg-ex .ctl button{width:26px;height:28px;border-radius:8px;background:var(--bg);font-size:12px}
+.tr-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tr-tbl th{font-size:10px;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+.tr-tbl td{padding:7px 4px;border-bottom:1px solid var(--line)}
+.tr-tbl td.n{text-align:right;white-space:nowrap}
+.up{color:#1E8A4C;font-weight:800}.dn{color:#B3261E;font-weight:800}
+@media(max-width:640px){
+  .pg-ex{grid-template-columns:repeat(4,minmax(0,1fr));padding:8px;border:1px solid var(--line);border-radius:10px}
+  .pg-ex .pf span{display:block;font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-bottom:2px}
+  .pg-ex .nm{grid-column:1/-1}.pg-ex .nt{grid-column:1/4}.pg-head{display:none}
+  .pg-ex .fld{font-size:16px}
+}
 </style>
 </head>
 <body>
@@ -196,7 +217,7 @@ function errText(e){
   return ({wrong_password:'Wrong password.', locked:'Too many wrong tries. Locked for 30 minutes.',
     admin_not_set:'Admin password is not set yet. Add ADMIN_PASSWORD in Apps Script → Project Settings → Script Properties.',
     exists:'A client with this number already exists.', bad_phone:'Enter a valid phone number.', bad_pin:'PIN must be 4 digits.',
-    bad_name:'Enter the client\'s name.', not_found:'Client not found.', unknown_action:'The Apps Script is not updated yet — paste the new diet-app.gs and deploy a new version.'})[e] || ('Error: '+e);
+    bad_name:'Enter the client\'s name.', bad_program:'The program needs at least one day.', program_too_big:'The program is too long. Remove some notes or exercises.', not_found:'Client not found.', unknown_action:'The Apps Script is not updated yet — paste the new diet-app.gs and deploy a new version.'})[e] || ('Error: '+e);
 }
 function toast(msg){
   const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t);
@@ -246,6 +267,7 @@ function flags(c){
   const w=daysSince(c.lastWeigh);
   if(c.hasPlan && (w===null||w>=7)) f.push(['warn',w===null?'No weigh-in':'No weigh-in '+w+'d']);
   if(/^(Too|Drifting)/.test(c.advice||'')) f.push(['warn','Off track']);
+  if(c.training){const t=daysSince(c.lastWorkout); if(t===null||t>=7) f.push(['warn',t===null?'No workout logged':'No workout '+t+'d'])}
   return f;
 }
 const needsAttention = c => flags(c).length>0;
@@ -258,7 +280,7 @@ async function loadList(){
   busy=true; if(!clients) listView();
   try{ const res=await api('adminList'); if(res.ok){clients=res.clients} else toast(errText(res.error)); }
   catch(e){ if(PW) toast('No connection.'); }
-  busy=false; if(!location.hash.startsWith('#c=')) listView();
+  busy=false; if(!location.hash.startsWith('#c=')&&location.hash!=='#program') listView();
 }
 function listView(){
   const all=clients||[];
@@ -274,6 +296,7 @@ function listView(){
   document.getElementById('root').innerHTML=`<div class="wrap">
     <div class="top"><div><div class="brand">ACHRAF AHMADI COACHING</div><h1>Diet clients</h1></div><div class="sp"></div>
       <button class="btn ghost sm" onclick="loadList()">${busy?'Loading…':'↻ Refresh'}</button>
+      <button class="btn ghost sm" onclick="location.hash='#program'">🏋️ Training program</button>
       <button class="btn gold" onclick="addView()">＋ Add client</button>
       <button class="btn ghost sm" onclick="signOut()">Sign out</button></div>
     <div class="tiles">${tile('all','All clients')}${tile('active','Active this week')}${tile('attention','Need attention')}${tile('never','Never opened the app')}</div>
@@ -285,7 +308,7 @@ function listView(){
       const ch=(c.latestWeight&&c.startWeight)?+(c.latestWeight-c.startWeight).toFixed(1):null;
       const f=flags(c);
       return `<tr class="row" onclick="openClient('${c.phone}')">
-        <td><div class="nm">${esc(c.name)||'—'}</div><div class="ph">+${esc(c.phone)}</div></td>
+        <td><div class="nm">${esc(c.name)||'—'}${c.training?' <span class="tag gold" title="Training program on">🏋️</span>':''}</div><div class="ph">+${esc(c.phone)}</div></td>
         <td class="hide-m"><span class="goal">${esc(c.goal)||'—'}</span>${c.kcal?`<div class="ph">${nf(c.kcal)} kcal</div>`:''}</td>
         <td class="num">${c.latestWeight?nf(c.latestWeight)+' kg':'—'}</td>
         <td class="num hide-m">${ch===null?'—':`<span class="delta ${ch>0?'up':ch<0?'down':''}">${ch>0?'+':''}${ch} kg</span>`}</td>
@@ -363,6 +386,7 @@ function clientView(){
           <button class="btn gold" style="margin-top:8px;width:100%;justify-content:center" onclick="DietPdf.openPlanPdf(cur.name,edit,foodDraft)">⬇︎ Download PDF plan</button>
           <div class="small muted" style="margin-top:8px">The client's app switches to this plan the next time they open it.</div></div>
         <div class="card" id="foodsCard">${foodsHtml()}</div>
+        <div class="card" id="trainCard">${trainHtml()}</div>
         <div class="card"><h2>Coach notes</h2><textarea class="fld" id="notes" placeholder="Only you see these. Bloodwork, injuries, check-in notes…">${esc(c.notes)}</textarea>
           <button class="btn ghost sm" style="margin-top:8px" onclick="saveNotes()">Save notes</button></div>
         <div class="card"><h2>Login</h2>
@@ -374,7 +398,7 @@ function clientView(){
       </div>
     </div></div>`;
 }
-const EV_IC={signup:'👋',profile:'📋',weight:'⚖️',meal:'🍽️',coach:'🧑‍🏫',reset:'♻️',badge:'🏅',level:'⭐',shop:'🛒',upsell:'💬'};
+const EV_IC={workout:'🏋️',signup:'👋',profile:'📋',weight:'⚖️',meal:'🍽️',coach:'🧑‍🏫',reset:'♻️',badge:'🏅',level:'⭐',shop:'🛒',upsell:'💬'};
 function evHtml(e){
   const t=e.ts?new Date(e.ts):null;
   return `<div class="ev"><div class="ic">${EV_IC[e.type]||'•'}</div><div><div class="t">${esc(e.details||e.type)}</div>
@@ -480,6 +504,103 @@ async function saveFoods(){
     else {toast(errText(res.error));renderFoods()}
   }catch(e){renderFoods()}
 }
+/* =========================================================
+   TRAINING PROGRAM — coach-only, switched on per client
+========================================================= */
+const e1rm=(kg,r)=>kg>0&&r>0?kg*(1+r/30):0;      // Epley estimate
+const fmtKg=x=>(Math.round(x*10)/10).toString();
+function trainHtml(){
+  const c=cur, t=c.trainingInfo, on=!!(t&&t.on);
+  const log=c.tlog||[];
+  const wk=on&&t.start?Math.floor(daysSince(t.start)/7)+1:null;
+  let body='';
+  if(log.length){
+    // per exercise: first and latest top set (highest e1RM of that session)
+    const per={};
+    log.forEach(s=>(s.x||[]).forEach(x=>{
+      const best=(x.s||[]).reduce((b,st)=>{const v=e1rm(+st[0],+st[1]);return v>b.v?{v,kg:+st[0],r:+st[1]}:b},{v:0});
+      if(!best.v) return;
+      const o=per[x.n]=per[x.n]||{first:null,last:null,best:null,n:0};
+      if(!o.first) o.first={...best,d:s.d}; o.last={...best,d:s.d}; o.n++;
+      if(!o.best||best.v>o.best.v) o.best={...best,d:s.d};
+    }));
+    const rows=Object.entries(per).map(([n,o])=>{const ch=o.first&&o.last&&o.n>1?Math.round((o.last.v-o.first.v)/o.first.v*100):null;
+      return `<tr><td>${esc(n)}</td><td class="n">${fmtKg(o.last.kg)} × ${o.last.r}</td><td class="n">${Math.round(o.best.v)} kg</td><td class="n">${ch===null?'—':`<span class="${ch>=0?'up':'dn'}">${ch>0?'+':''}${ch}%</span>`}</td></tr>`}).join('');
+    const recent=log.slice(-8).reverse().map(s=>`<details style="margin:4px 0"><summary class="small"><b>${esc(s.n||s.day)}</b> · ${new Date(s.d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})} · ${(s.x||[]).reduce((a,x)=>a+(x.s||[]).length,0)} sets</summary>
+      <div class="small" style="padding:6px 0 4px 12px;line-height:1.7">${(s.x||[]).map(x=>`${esc(x.n)}: <b>${(x.s||[]).map(st=>fmtKg(+st[0])+'×'+st[1]).join(', ')}</b>`).join('<br>')}</div></details>`).join('');
+    const ld=daysSince(log[log.length-1].d);
+    body=`<div class="small muted" style="margin:10px 0 6px">${log.length} workout${log.length>1?'s':''} logged · last ${ld<=0?'today':ld===1?'yesterday':ld+' days ago'}</div>
+      <div style="overflow-x:auto"><table class="tr-tbl"><thead><tr><th>Exercise</th><th style="text-align:right">Last top set</th><th style="text-align:right">Best e1RM</th><th style="text-align:right">Since start</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <h2 style="font-size:14px;margin:14px 0 4px">Recent workouts</h2>${recent}`;
+  } else body=`<div class="small muted" style="margin-top:10px">${on?'No workouts logged yet.':'Switch it on for paying clients. They get a Training tab in their app to log every set.'}</div>`;
+  return `<h2>Training program ${on?'<span class="tag ok">ON</span>':'<span class="tag">OFF</span>'}</h2>
+    ${on?`<div class="small">On since ${new Date(t.start+'T12:00:00').toLocaleDateString('en-GB')} · week ${wk}${wk%6===0?' (deload)':''}</div>`:''}
+    <button class="btn ${on?'ghost':'gold'}" style="margin-top:10px;width:100%;justify-content:center" id="trainBtn" onclick="setTraining(${!on})">${on?'Remove access':'🏋️ Give access to the program'}</button>
+    ${body}`;
+}
+async function setTraining(on){
+  const b=document.getElementById('trainBtn'); b.disabled=true; b.textContent='Saving…';
+  try{
+    const res=await api('adminUpdate',{phone:cur.phone,training:{on}});
+    if(res.ok){toast(on?'Program switched on ✓':'Program switched off');clients=null;loadClient(cur.phone)}
+    else {toast(errText(res.error));document.getElementById('trainCard').innerHTML=trainHtml()}
+  }catch(e){document.getElementById('trainCard').innerHTML=trainHtml()}
+}
+
+/* ---------- program editor ---------- */
+let prog=null, progSaved='';
+async function programView(){
+  const R=document.getElementById('root');
+  if(!prog){
+    R.innerHTML=`<div class="wrap"><button class="back" onclick="location.hash=''">← All clients</button><div class="card empty">Loading program…</div></div>`;
+    try{const res=await api('adminGetProgram'); if(!res.ok){toast(errText(res.error));return} prog=res.program; progSaved=JSON.stringify(prog)}catch(e){return}
+    if(location.hash!=='#program') return;
+  }
+  renderProgram();
+}
+function renderProgram(){
+  const dirty=JSON.stringify(prog)!==progSaved;
+  const R=document.getElementById('root');
+  const ex=(d,i,e)=>`<div class="pg-ex">
+      <input class="fld nm" value="${esc(e.n)}" placeholder="Exercise" oninput="prog.days[${d}].ex[${i}].n=this.value;markProg()">
+      <label class="pf"><span>Sets</span><input class="fld" type="number" min="1" max="10" value="${e.sets}" title="Sets" oninput="prog.days[${d}].ex[${i}].sets=+this.value;markProg()"></label>
+      <label class="pf"><span>Reps</span><input class="fld" value="${esc(e.reps)}" placeholder="Reps" title="Reps" oninput="prog.days[${d}].ex[${i}].reps=this.value;markProg()"></label>
+      <label class="pf"><span>RPE</span><input class="fld" value="${esc(e.rpe)}" placeholder="RPE" title="RPE" oninput="prog.days[${d}].ex[${i}].rpe=this.value;markProg()"></label>
+      <label class="pf"><span>Rest</span><input class="fld" value="${esc(e.rest)}" placeholder="Rest" title="Rest" oninput="prog.days[${d}].ex[${i}].rest=this.value;markProg()"></label>
+      <input class="fld nt" value="${esc(e.note)}" placeholder="Note for the client" oninput="prog.days[${d}].ex[${i}].note=this.value;markProg()">
+      <div class="ctl"><button title="Move up" onclick="mvEx(${d},${i},-1)">↑</button><button title="Move down" onclick="mvEx(${d},${i},1)">↓</button><button title="Remove" onclick="prog.days[${d}].ex.splice(${i},1);renderProgram()">✕</button></div></div>`;
+  R.innerHTML=`<div class="wrap">
+    <button class="back" onclick="location.hash=''">← All clients</button>
+    <div class="top"><div><div class="brand">ACHRAF AHMADI COACHING</div><h1>Training program</h1>
+      <div class="muted small">Clients you switch on see this in their app. Changes reach them the next time they open it. Their logged history is kept.</div></div></div>
+    <div class="card">
+      <label class="small muted">Program name</label><input class="fld" style="width:100%;margin:4px 0 10px" value="${esc(prog.name)}" oninput="prog.name=this.value;markProg()">
+      <label class="small muted">How to run it (shown to the client)</label><textarea class="fld" style="width:100%;min-height:80px;margin-top:4px" oninput="prog.notes=this.value;markProg()">${esc(prog.notes)}</textarea></div>
+    ${prog.days.map((day,d)=>`<div class="pg-day">
+      <div class="dh"><input class="fld" style="font-weight:800;flex:1" value="${esc(day.n)}" oninput="prog.days[${d}].n=this.value;markProg()">
+        <button class="btn ghost sm" onclick="if(confirmDel(${d}))renderProgram()">Remove day</button></div>
+      <div class="pg-ex pg-head"><div>Exercise</div><div>Sets</div><div>Reps</div><div>RPE</div><div>Rest</div><div>Note</div><div></div></div>
+      ${day.ex.map((e,i)=>ex(d,i,e)).join('')}
+      <button class="btn ghost sm" style="margin-top:6px" onclick="prog.days[${d}].ex.push({n:'',sets:3,reps:'8-10',rpe:'8',rest:'2 min',note:''});renderProgram()">＋ Add exercise</button></div>`).join('')}
+    ${prog.days.length<7?`<button class="btn ghost" onclick="addDay()">＋ Add day</button>`:''}
+    <div style="position:sticky;bottom:0;padding:12px 0;background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:8px">
+      <button class="btn" id="progSave" style="flex:1;justify-content:center" onclick="saveProgram()" ${dirty?'':'disabled'}>${dirty?'Save program':'Saved'}</button>
+      ${dirty?`<button class="btn ghost" onclick="prog=JSON.parse(progSaved);renderProgram()">Undo</button>`:''}</div>
+  </div>`;
+}
+function markProg(){const b=document.getElementById('progSave'); if(b&&b.disabled){b.disabled=false;b.textContent='Save program'}}
+function mvEx(d,i,dir){const a=prog.days[d].ex,j=i+dir; if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]]; renderProgram()}
+function addDay(){const used=prog.days.map(x=>x.id);let n=1;while(used.includes('D'+n))n++;prog.days.push({id:'D'+n,n:'New day',ex:[]});renderProgram()}
+function confirmDel(d){ if(prog.days[d].ex.length&&!confirm('Remove “'+prog.days[d].n+'” and its exercises?')) return false; prog.days.splice(d,1); return true }
+async function saveProgram(){
+  const b=document.getElementById('progSave'); b.disabled=true; b.textContent='Saving…';
+  try{
+    const res=await api('adminSaveProgram',{program:prog});
+    if(res.ok){prog=res.program;progSaved=JSON.stringify(prog);toast('Program saved ✓')} else toast(errText(res.error));
+  }catch(e){}
+  renderProgram();
+}
+
 async function saveNotes(){
   const notes=document.getElementById('notes').value;
   try{const res=await api('adminUpdate',{phone:cur.phone,notes}); if(res.ok){cur.notes=notes;toast('Notes saved ✓')} else toast(errText(res.error))}catch(e){}
@@ -559,7 +680,8 @@ function normPhone(p){const d=String(p).replace(/\D/g,'').replace(/^0+/,'');retu
 function route(){
   if(!PW) return loginView();
   const m=location.hash.match(/^#c=(\d+)/);
-  if(m) loadClient(m[1]);
+  if(location.hash==='#program') programView();
+  else if(m) loadClient(m[1]);
   else { cur=null; clients?listView():null; loadList(); }
 }
 window.addEventListener('hashchange',route);
