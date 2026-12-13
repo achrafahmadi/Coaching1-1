@@ -613,7 +613,7 @@ let tDay=null;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tProg=()=>S.training&&S.training.prog;
 const tWeek=()=>S.training&&S.training.start?Math.floor((new Date(today()+'T12:00:00')-new Date(S.training.start+'T12:00:00'))/864e5/7)+1:1;
-const topRep=r=>{const m=String(r).match(/(\d+)\D*$/);return m?+m[1]:0};
+const topRep=r=>{if(String(r).includes('+'))return 0;const m=String(r).match(/(\d+)\D*$/);return m?+m[1]:0};
 const e1=(kg,r)=>kg>0&&r>0?kg*(1+r/30):0;
 const kgf=x=>(Math.round(x*100)/100).toString();
 function lastOf(name,skipToday){for(let i=(S.tlog||[]).length-1;i>=0;i--){const s=S.tlog[i];if(skipToday&&s.d===today()&&s.day===tDay)continue;const x=(s.x||[]).find(x=>x.n===name);if(x&&x.s.length)return {d:s.d,s:x.s}}return null}
@@ -622,11 +622,13 @@ const dShort=d=>new Date(d+'T12:00:00').toLocaleDateString(AR()?'ar-MA':'en-GB',
 function trainView(){
   const p=tProg(); if(!p) return trainLocked();
   if(tDay&&p.days.find(d=>d.id===tDay)) return sessionView(p.days.find(d=>d.id===tDay));
-  const wk=tWeek(), deload=wk%6===0, nx=nextDay(), L=S.tlog||[];
+  const wk=tWeek(), nx=nextDay(), L=S.tlog||[], fs=(S.training&&S.training.focuses)||[];
   const lastDone=id=>{for(let i=L.length-1;i>=0;i--)if(L[i].day===id)return L[i].d;return null};
   const bests=Object.entries(S.tbest||{}).sort((a,b)=>b[1].v-a[1].v).slice(0,6);
   return `<div class="top"><div><div class="brand">${tx('TRAINING','التمرين')}</div><div class="hello">${esc(p.name)}</div></div>${langBtn()}</div>
-  <div class="quest">📅 ${tx('Week','السيمانة')} ${wk}${deload?' · '+tx('Deload week: half the sets, easy effort','سيمانة الراحة: نص السيريات، جهد خفيف'):''}</div>
+  <div class="quest">📅 ${tx('Week','السيمانة')} ${wk} · 🎯 <span dir="ltr">${esc(p.focus||'')}</span></div>
+  ${fs.length>1?`<div class="h2" style="margin-top:6px">${tx('Muscle focus','العضلات اللي مركز عليها')}</div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 20px 14px">${fs.map(f=>`<button class="chip" style="${f.id===S.training.focus?'background:var(--navy);color:#fff':''}" onclick="pickFocus('${esc(f.id)}')" dir="ltr">${esc(f.n)}</button>`).join('')}</div>`:''}
   <div class="card tx-next" style="padding:16px"><button class="tx-day" style="color:inherit" onclick="openT('${nx.id}')"><div class="ic">▶️</div><div style="flex:1"><span>${tx('Next workout','التمرين الجاي')}</span><b>${esc(nx.n)}</b></div><div style="font-size:20px">›</div></button></div>
   ${p.days.map(d=>{const ld=lastDone(d.id);return `<div class="card" style="padding:14px 16px"><button class="tx-day" onclick="openT('${d.id}')"><div class="ic">🏋️</div><div style="flex:1"><b>${esc(d.n)}</b><span>${d.ex.length} ${tx('exercises','تمارين')} · ${ld?tx('last','آخر مرة')+' '+dShort(ld):tx('not done yet','مازال')}</span></div><div style="font-size:20px;color:var(--muted)">›</div></button></div>`}).join('')}
   ${p.notes?`<details><summary>📖 ${tx('How to run the program','كيفاش تخدم البرنامج')}</summary><div class="in" dir="ltr" style="text-align:left">${esc(p.notes)}</div></details>`:''}
@@ -647,6 +649,11 @@ function trainLocked(){
     <a class="done-btn" style="text-decoration:none;background:#25D366" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" onclick="upsellClick('whatsapp','train')">💬 ${tx('Ask Achraf on WhatsApp','طلب من أشرف فالواتساب')}</a>
   </div>`;
 }
+let pendingFocus=null;
+function pickFocus(id){
+  if(!S.training||S.training.focus===id) return;
+  pendingFocus=id; toast(tx('Switching focus…','كنبدلو التركيز…')); push({type:'profile',date:today(),details:'Training focus: '+id});
+}
 function openT(id){
   tDay=id; const p=tProg(), d=p.days.find(x=>x.id===id);
   if(!S.tdraft||S.tdraft.day!==id||S.tdraft.date!==today()){
@@ -659,9 +666,9 @@ function openT(id){
 }
 function tIn(key,j,el){const v=S.tdraft.v[key]=S.tdraft.v[key]||['',''];v[j]=el.value;el.classList.toggle('f',!!el.value);save()}
 function sessionView(d){
-  const dr=S.tdraft||{v:{}}, wk=tWeek(), deload=wk%6===0;
+  const dr=S.tdraft||{v:{}}, wk=tWeek();
   return `<div class="top"><button class="chip" onclick="tDay=null;render()">← ${tx('Training','التمرين')}</button>${langBtn()}</div>
-  <div style="padding:0 20px 8px"><div class="hello">${esc(d.n)}</div><div class="ex-m">${tx('Week','السيمانة')} ${wk}${deload?' · '+tx('deload: do half the sets','راحة: دير نص السيريات'):''} · ${tx('Weights in kg','الأوزان بالكيلو')}</div></div>
+  <div style="padding:0 20px 8px"><div class="hello">${esc(d.n)}</div><div class="ex-m">${tx('Week','السيمانة')} ${wk} · ${tx('Weights in kg','الأوزان بالكيلو')}</div></div>
   ${d.ex.map((e,i)=>{
     const last=lastOf(e.n,true), top=topRep(e.reps);
     const hit=last&&top&&last.s.length>=e.sets&&last.s.every(st=>+st[1]>=top);
@@ -756,11 +763,12 @@ async function flush(){
     do{
       const ev=syncQueue.shift();
       const st={...S}; delete st.auth; delete st.training; delete st.tdraft;
-      const res=await api({action:'sync',phone:S.auth.phone,pin:S.auth.pin,state:st,summary:summary(),event:ev});
+      const pf=pendingFocus; const res=await api({action:'sync',phone:S.auth.phone,pin:S.auth.pin,state:st,summary:summary(),event:ev,...(pf?{setFocus:pf}:{})});
+      if(res.ok&&pf===pendingFocus) pendingFocus=null;
       if(!res.ok){ if(ev) syncQueue.unshift(ev); throw new Error(res.error); }
       if(res.coachUpdate){ applyCoachUpdate(res.coachUpdate); syncQueue.push(null); }
       if('training' in res){ const was=JSON.stringify(S.training||null), now=JSON.stringify(res.training||null);
-        if(was!==now){ const turnedOn=!S.training&&res.training; S.training=res.training||null; save(); render();
+        if(was!==now){ const turnedOn=!S.training&&res.training; if(S.training&&res.training&&S.training.focus!==res.training.focus){delete S.tdraft;tDay=null;setTimeout(()=>toast('🎯 '+res.training.prog.focus),300)} S.training=res.training||null; save(); render();
           if(turnedOn) setTimeout(()=>toast(tx('🏋️ Achraf unlocked your training program','🏋️ أشرف فتح ليك برنامج التمارين')),400); } }
     }while(syncQueue.length);
     S.dirty=false; save(); syncState='ok';

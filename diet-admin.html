@@ -329,7 +329,7 @@ async function loadClient(phone){
   try{
     const res=await api('adminClient',{phone});
     if(!res.ok){toast(errText(res.error));location.hash='';return}
-    cur=res.client; edit=cur.profile?{...cur.profile}:defaultProfile(cur); foodDraft=JSON.parse(JSON.stringify(cur.choices||{})); foodDay=(+edit.days>0)?'T':'R'; clientView();
+    cur=res.client; edit=cur.profile?{...cur.profile}:defaultProfile(cur); foodDraft=JSON.parse(JSON.stringify(cur.choices||{})); foodDay=(+edit.days>0)?'T':'R'; clientView(); if(!window.FOCUS_LIST) loadFocusList();
   }catch(e){ if(PW) toast('No connection.'); }
 }
 let edit=null;
@@ -541,9 +541,17 @@ function trainHtml(){
       <h2 style="font-size:14px;margin:14px 0 4px">Recent workouts</h2>${recent}`;
   } else body=`<div class="small muted" style="margin-top:10px">${on?'No workouts logged yet.':'Switch it on for paying clients. They get a Training tab in their app to log every set.'}</div>`;
   return `<h2>Training program ${on?'<span class="tag ok">ON</span>':'<span class="tag">OFF</span>'}</h2>
-    ${on?`<div class="small">On since ${new Date(t.start+'T12:00:00').toLocaleDateString('en-GB')} · week ${wk}${wk%6===0?' (deload)':''}</div>`:''}
+    ${on?`<div class="small">On since ${new Date(t.start+'T12:00:00').toLocaleDateString('en-GB')} · week ${wk}</div>`:''}
+    <label class="small muted" style="display:block;margin-top:10px">Muscle focus${on?'':' (used when you give access)'}</label>
+    <select class="fld" style="width:100%;margin-top:4px" onchange="setFocus(this.value)">${(window.FOCUS_LIST||[{id:'arms',n:'Arms & Delts'},{id:'torso',n:'Chest & Back'},{id:'quads',n:'Quads'},{id:'glutes',n:'Glutes & Hamstrings'}]).map(f=>`<option value="${esc(f.id)}" ${((t&&t.focus)||'arms')===f.id?'selected':''}>${esc(f.n)}${f.empty?' (not filled in yet)':''}</option>`).join('')}</select>
     <button class="btn ${on?'ghost':'gold'}" style="margin-top:10px;width:100%;justify-content:center" id="trainBtn" onclick="setTraining(${!on})">${on?'Remove access':'🏋️ Give access to the program'}</button>
     ${body}`;
+}
+async function setFocus(focus){
+  try{const res=await api('adminUpdate',{phone:cur.phone,training:{focus}}); if(res.ok){toast('Focus saved ✓');cur.trainingInfo={...(cur.trainingInfo||{}),focus}} else toast(errText(res.error))}catch(e){}
+}
+async function loadFocusList(){
+  try{const r=await api('adminGetProgram'); if(r.ok){window.FOCUS_LIST=r.program.focuses.map(f=>({id:f.id,n:f.n,empty:!f.days.some(d=>d.ex.length)})); const el=document.getElementById('trainCard'); if(el&&cur&&!cur.loading) el.innerHTML=trainHtml()}}catch(e){}
 }
 async function setTraining(on){
   const b=document.getElementById('trainBtn'); b.disabled=true; b.textContent='Saving…';
@@ -555,7 +563,8 @@ async function setTraining(on){
 }
 
 /* ---------- program editor ---------- */
-let prog=null, progSaved='';
+let prog=null, progSaved='', pfi=0;
+const PF=()=>prog.focuses[pfi];
 async function programView(){
   const R=document.getElementById('root');
   if(!prog){
@@ -569,13 +578,13 @@ function renderProgram(){
   const dirty=JSON.stringify(prog)!==progSaved;
   const R=document.getElementById('root');
   const ex=(d,i,e)=>`<div class="pg-ex">
-      <input class="fld nm" value="${esc(e.n)}" placeholder="Exercise" oninput="prog.days[${d}].ex[${i}].n=this.value;markProg()">
-      <label class="pf"><span>Sets</span><input class="fld" type="number" min="1" max="10" value="${e.sets}" title="Sets" oninput="prog.days[${d}].ex[${i}].sets=+this.value;markProg()"></label>
-      <label class="pf"><span>Reps</span><input class="fld" value="${esc(e.reps)}" placeholder="Reps" title="Reps" oninput="prog.days[${d}].ex[${i}].reps=this.value;markProg()"></label>
-      <label class="pf"><span>RPE</span><input class="fld" value="${esc(e.rpe)}" placeholder="RPE" title="RPE" oninput="prog.days[${d}].ex[${i}].rpe=this.value;markProg()"></label>
-      <label class="pf"><span>Rest</span><input class="fld" value="${esc(e.rest)}" placeholder="Rest" title="Rest" oninput="prog.days[${d}].ex[${i}].rest=this.value;markProg()"></label>
-      <input class="fld nt" value="${esc(e.note)}" placeholder="Note for the client" oninput="prog.days[${d}].ex[${i}].note=this.value;markProg()">
-      <div class="ctl"><button title="Move up" onclick="mvEx(${d},${i},-1)">↑</button><button title="Move down" onclick="mvEx(${d},${i},1)">↓</button><button title="Remove" onclick="prog.days[${d}].ex.splice(${i},1);renderProgram()">✕</button></div></div>`;
+      <input class="fld nm" value="${esc(e.n)}" placeholder="Exercise" oninput="PF().days[${d}].ex[${i}].n=this.value;markProg()">
+      <label class="pf"><span>Sets</span><input class="fld" type="number" min="1" max="10" value="${e.sets}" title="Sets" oninput="PF().days[${d}].ex[${i}].sets=+this.value;markProg()"></label>
+      <label class="pf"><span>Reps</span><input class="fld" value="${esc(e.reps)}" placeholder="Reps" title="Reps" oninput="PF().days[${d}].ex[${i}].reps=this.value;markProg()"></label>
+      <label class="pf"><span>RPE</span><input class="fld" value="${esc(e.rpe)}" placeholder="RPE" title="RPE" oninput="PF().days[${d}].ex[${i}].rpe=this.value;markProg()"></label>
+      <label class="pf"><span>Rest</span><input class="fld" value="${esc(e.rest)}" placeholder="Rest" title="Rest" oninput="PF().days[${d}].ex[${i}].rest=this.value;markProg()"></label>
+      <input class="fld nt" value="${esc(e.note)}" placeholder="Note for the client" oninput="PF().days[${d}].ex[${i}].note=this.value;markProg()">
+      <div class="ctl"><button title="Move up" onclick="mvEx(${d},${i},-1)">↑</button><button title="Move down" onclick="mvEx(${d},${i},1)">↓</button><button title="Remove" onclick="PF().days[${d}].ex.splice(${i},1);renderProgram()">✕</button></div></div>`;
   R.innerHTML=`<div class="wrap">
     <button class="back" onclick="location.hash=''">← All clients</button>
     <div class="top"><div><div class="brand">ACHRAF AHMADI COACHING</div><h1>Training program</h1>
@@ -583,27 +592,32 @@ function renderProgram(){
     <div class="card">
       <label class="small muted">Program name</label><input class="fld" style="width:100%;margin:4px 0 10px" value="${esc(prog.name)}" oninput="prog.name=this.value;markProg()">
       <label class="small muted">How to run it (shown to the client)</label><textarea class="fld" style="width:100%;min-height:80px;margin-top:4px" oninput="prog.notes=this.value;markProg()">${esc(prog.notes)}</textarea></div>
-    ${prog.days.map((day,d)=>`<div class="pg-day">
-      <div class="dh"><input class="fld" style="font-weight:800;flex:1" value="${esc(day.n)}" oninput="prog.days[${d}].n=this.value;markProg()">
+    <div class="fd-tabs" style="flex-wrap:wrap">${prog.focuses.map((f,i)=>`<button class="${i===pfi?'on':''}" onclick="pfi=${i};renderProgram()">${esc(f.n)}${f.days.some(d=>d.ex.length)?'':' <span style="opacity:.6">(empty)</span>'}</button>`).join('')}</div>
+    <div class="card" style="padding:12px 16px"><label class="small muted">Focus name</label><input class="fld" style="width:100%;margin-top:4px" value="${esc(PF().n)}" oninput="PF().n=this.value;markProg()">
+      <div class="small muted" style="margin-top:8px">Days run in this order (the client's “next workout” follows it).${PF().days.some(d=>d.ex.length)?'':' <b>This focus is empty:</b> clients set to it get the first focus that has exercises until you fill it in.'}</div></div>
+    ${PF().days.map((day,d)=>`<div class="pg-day">
+      <div class="dh"><input class="fld" style="font-weight:800;flex:1" value="${esc(day.n)}" oninput="PF().days[${d}].n=this.value;markProg()">
+        <button class="btn ghost sm" title="Move day up" onclick="mvDay(${d},-1)">↑</button><button class="btn ghost sm" title="Move day down" onclick="mvDay(${d},1)">↓</button>
         <button class="btn ghost sm" onclick="if(confirmDel(${d}))renderProgram()">Remove day</button></div>
       <div class="pg-ex pg-head"><div>Exercise</div><div>Sets</div><div>Reps</div><div>RPE</div><div>Rest</div><div>Note</div><div></div></div>
       ${day.ex.map((e,i)=>ex(d,i,e)).join('')}
-      <button class="btn ghost sm" style="margin-top:6px" onclick="prog.days[${d}].ex.push({n:'',sets:3,reps:'8-10',rpe:'8',rest:'2 min',note:''});renderProgram()">＋ Add exercise</button></div>`).join('')}
-    ${prog.days.length<7?`<button class="btn ghost" onclick="addDay()">＋ Add day</button>`:''}
+      <button class="btn ghost sm" style="margin-top:6px" onclick="PF().days[${d}].ex.push({n:'',sets:3,reps:'8-10',rpe:'8',rest:'2 min',note:''});renderProgram()">＋ Add exercise</button></div>`).join('')}
+    ${PF().days.length<7?`<button class="btn ghost" onclick="addDay()">＋ Add day</button>`:''}
     <div style="position:sticky;bottom:0;padding:12px 0;background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:8px">
       <button class="btn" id="progSave" style="flex:1;justify-content:center" onclick="saveProgram()" ${dirty?'':'disabled'}>${dirty?'Save program':'Saved'}</button>
       ${dirty?`<button class="btn ghost" onclick="prog=JSON.parse(progSaved);renderProgram()">Undo</button>`:''}</div>
   </div>`;
 }
 function markProg(){const b=document.getElementById('progSave'); if(b&&b.disabled){b.disabled=false;b.textContent='Save program'}}
-function mvEx(d,i,dir){const a=prog.days[d].ex,j=i+dir; if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]]; renderProgram()}
-function addDay(){const used=prog.days.map(x=>x.id);let n=1;while(used.includes('D'+n))n++;prog.days.push({id:'D'+n,n:'New day',ex:[]});renderProgram()}
-function confirmDel(d){ if(prog.days[d].ex.length&&!confirm('Remove “'+prog.days[d].n+'” and its exercises?')) return false; prog.days.splice(d,1); return true }
+function mvEx(d,i,dir){const a=PF().days[d].ex,j=i+dir; if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]]; renderProgram()}
+function mvDay(d,dir){const a=PF().days,j=d+dir; if(j<0||j>=a.length) return; [a[d],a[j]]=[a[j],a[d]]; renderProgram()}
+function addDay(){const used=PF().days.map(x=>x.id);let n=1;while(used.includes('D'+n))n++;PF().days.push({id:'D'+n,n:'New day',ex:[]});renderProgram()}
+function confirmDel(d){ if(PF().days[d].ex.length&&!confirm('Remove “'+PF().days[d].n+'” and its exercises?')) return false; PF().days.splice(d,1); return true }
 async function saveProgram(){
   const b=document.getElementById('progSave'); b.disabled=true; b.textContent='Saving…';
   try{
     const res=await api('adminSaveProgram',{program:prog});
-    if(res.ok){prog=res.program;progSaved=JSON.stringify(prog);toast('Program saved ✓')} else toast(errText(res.error));
+    if(res.ok){prog=res.program;progSaved=JSON.stringify(prog);window.FOCUS_LIST=null;toast('Program saved ✓')} else toast(errText(res.error));
   }catch(e){}
   renderProgram();
 }

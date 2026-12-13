@@ -232,6 +232,10 @@ function sync_(req) {
     server = parseState_(sh.getRange(row, col_('State (do not edit)')).getValue());
     // Only the coach can switch the training program on or off.
     req.state.training = (server && server.training) || null;
+    if (req.setFocus && req.state.training && req.state.training.on) {
+      const f = (program_().focuses || []).find(x => x.id === req.setFocus && hasEx_(x));
+      if (f) req.state.training = Object.assign({}, req.state.training, { focus: f.id });
+    }
     delete req.state.tdraft;
     const srvRev = (server && server.coachRev) || 0;
     if (srvRev > (req.state.coachRev || 0)) {
@@ -280,7 +284,7 @@ function sync_(req) {
       sheet_(TABS.weights).appendRow([new Date(), txt_(phone), s.name || '', ev.date || '', Number(ev.kg)]);
     }
   }
-  return { ok: true, coachUpdate: coachUpdate, training: trainingOut_(server) };
+  return { ok: true, coachUpdate: coachUpdate, training: trainingOut_(req.state || server) };
 }
 
 function logActivity_(phone, name, type, date, details, kcal) {
@@ -491,7 +495,7 @@ function adminUpdate_(req) {
   }
   const profile = cleanProfile_(req.profile);
   const choices = cleanChoices_(req.choices);
-  const training = (req.training && typeof req.training.on === 'boolean') ? req.training : null;
+  const training = (req.training && (typeof req.training.on === 'boolean' || req.training.focus)) ? req.training : null;
   if (profile || choices || training) {
     const cell = sh.getRange(row, col_('State (do not edit)'));
     const st = parseState_(cell.getValue()) ||
@@ -511,8 +515,11 @@ function adminUpdate_(req) {
     }
     if (training) {
       const was = st.training || {};
-      st.training = { on: training.on, start: training.on ? (was.on && was.start ? was.start : today_()) : (was.start || ''), since: was.since || today_() };
-      changes.push(training.on ? 'training program ON' : 'training program OFF');
+      const on = typeof training.on === 'boolean' ? training.on : !!was.on;
+      const focus = String(training.focus || was.focus || '').slice(0, 12);
+      st.training = { on: on, start: on ? (was.on && was.start ? was.start : today_()) : (was.start || ''), since: was.since || today_(), focus: focus };
+      if (typeof training.on === 'boolean' && training.on !== !!was.on) changes.push(on ? 'training program ON' : 'training program OFF');
+      if (training.focus && training.focus !== was.focus) changes.push('training focus: ' + focus);
     }
     st.coachRev = (st.coachRev || 0) + 1;
     cell.setValue(JSON.stringify(st));
@@ -568,79 +575,100 @@ function adminMerge_(req) {
 }
 
 /* ---------------- training program (coach only) ---------------- */
-// The program lives in Script Properties (PROGRAM_UL) and is edited from the admin page.
-// Clients only receive it while the coach has switched it on for them.
+// The program has one version per muscle focus. Each focus is stored in its own Script Property
+// (PROGRAM_F_<id>, they are size-limited) plus PROGRAM_META for the name, notes and focus list.
+// Clients only receive their own focus, and only while the coach has switched the program on.
+const X_ = (n, sets, reps, rpe, note) => ({ n: n, sets: sets, reps: reps, rpe: rpe, rest: '', note: note || '' });
 const DEFAULT_PROGRAM = {
-  name: 'Upper / Lower — 4 days',
-  notes: 'Mon Upper 1 · Tue Lower 1 · Thu Upper 2 · Fri Lower 2. Hit the top of the rep range at the target RPE on every set, then add weight next session (2.5 kg upper, 5 kg lower). Back-off sets ≈ 10% lighter than the top set. Every 6th week: deload — half the sets, RPE 6.',
-  days: [
-    { id: 'U1', n: 'Upper 1', ex: [
-      { n: 'Bench press — top set', sets: 1, reps: '4-6', rpe: '8', rest: '3-4 min', note: '' },
-      { n: 'Bench press — back-off', sets: 2, reps: '6-8', rpe: '7-8', rest: '2-3 min', note: '≈10% lighter than the top set' },
-      { n: 'Chest-supported row', sets: 3, reps: '8-10', rpe: '8', rest: '2-3 min', note: '' },
-      { n: 'Seated dumbbell shoulder press', sets: 2, reps: '8-10', rpe: '8', rest: '2 min', note: '' },
-      { n: 'Lat pulldown', sets: 3, reps: '10-12', rpe: '8-9', rest: '2 min', note: '' },
-      { n: 'Cable lateral raise', sets: 3, reps: '12-15', rpe: '9', rest: '1-2 min', note: '' },
-      { n: 'EZ-bar curl', sets: 2, reps: '10-12', rpe: '9', rest: '1-2 min', note: '' },
-      { n: 'Overhead cable triceps extension', sets: 2, reps: '10-12', rpe: '9', rest: '1-2 min', note: '' }] },
-    { id: 'L1', n: 'Lower 1', ex: [
-      { n: 'Back squat — top set', sets: 1, reps: '4-6', rpe: '8', rest: '3-4 min', note: '' },
-      { n: 'Back squat — back-off', sets: 2, reps: '6-8', rpe: '7-8', rest: '3 min', note: '≈10% lighter than the top set' },
-      { n: 'Romanian deadlift', sets: 3, reps: '8-10', rpe: '7-8', rest: '2-3 min', note: '' },
-      { n: 'Leg press', sets: 2, reps: '10-12', rpe: '8-9', rest: '2 min', note: '' },
-      { n: 'Seated leg curl', sets: 3, reps: '10-12', rpe: '9', rest: '1-2 min', note: '' },
-      { n: 'Standing calf raise', sets: 3, reps: '10-12', rpe: '9', rest: '1-2 min', note: 'Pause 1 s at the bottom' },
-      { n: 'Cable crunch', sets: 2, reps: '12-15', rpe: '9', rest: '1 min', note: '' }] },
-    { id: 'U2', n: 'Upper 2', ex: [
-      { n: 'Incline dumbbell press', sets: 3, reps: '8-10', rpe: '8', rest: '2-3 min', note: '' },
-      { n: 'Pull-up (weighted if possible)', sets: 3, reps: '6-8', rpe: '8', rest: '2-3 min', note: '' },
-      { n: 'Machine chest press', sets: 2, reps: '10-12', rpe: '9', rest: '2 min', note: '' },
-      { n: 'Seated cable row', sets: 3, reps: '10-12', rpe: '8-9', rest: '2 min', note: '' },
-      { n: 'Dumbbell lateral raise', sets: 3, reps: '15-20', rpe: '9', rest: '1 min', note: '' },
-      { n: 'Reverse pec deck', sets: 2, reps: '15-20', rpe: '9', rest: '1 min', note: '' },
-      { n: 'Incline dumbbell curl', sets: 2, reps: '10-12', rpe: '9', rest: '1-2 min', note: '' },
-      { n: 'Triceps pushdown', sets: 2, reps: '12-15', rpe: '9', rest: '1-2 min', note: '' }] },
-    { id: 'L2', n: 'Lower 2', ex: [
-      { n: 'Deadlift — top set', sets: 1, reps: '3-5', rpe: '8', rest: '3-4 min', note: '' },
-      { n: 'Deadlift — back-off', sets: 2, reps: '5-6', rpe: '7', rest: '3 min', note: '≈10% lighter than the top set' },
-      { n: 'Hack squat', sets: 3, reps: '8-10', rpe: '8', rest: '2-3 min', note: '' },
-      { n: 'Walking lunge', sets: 2, reps: '10-12', rpe: '8', rest: '2 min', note: 'Reps per leg' },
-      { n: 'Lying leg curl', sets: 3, reps: '10-12', rpe: '9', rest: '1-2 min', note: '' },
-      { n: 'Leg extension', sets: 2, reps: '12-15', rpe: '9', rest: '1-2 min', note: '' },
-      { n: 'Seated calf raise', sets: 3, reps: '12-15', rpe: '9', rest: '1 min', note: '' }] }
+  name: 'Upper / Lower Hypertrophy — 4 days',
+  notes: 'Start each exercise at a weight you can do with good form at the bottom of the rep range, same weight on every set. When all sets reach the top of the range, add the smallest weight jump next time and start again at the bottom. RPE: 10 = no reps left in the tank, 9 = 1 left, 8 = 2 left, 7 = 3 left.',
+  focuses: [
+    { id: 'arms', n: 'Arms & Delts', days: [
+      { id: 'U1', n: 'Upper 1', ex: [
+        X_('Seated Front Raise (Dumbbell)', 1, '10-15', '10'),
+        X_('Seated Anterior Delt Press', 3, '6-10', '7-10'),
+        X_('Standing Lateral Raise (Cable)', 3, '10-17', '8-10'),
+        X_('Standing Overhead Tricep Extension (Cable)', 3, '10-15', '10'),
+        X_('Prone Rear Delt Fly (Dumbbell)', 1, '10-15', '10'),
+        X_('Prone Rear Delt Row (Cable)', 3, '6-10', '7-10'),
+        X_('Standing Bicep Curl (Cable)', 3, '10-17', '10')] },
+      { id: 'L1', n: 'Lower 1', ex: [
+        X_('Glute Bridge (Barbell)', 1, '10-15', '10'),
+        X_('Romanian Deadlift (Barbell)', 2, '6-10', '7-8'),
+        X_('Hip Dominant Leg Press', 2, '6-10', '7-9'),
+        X_('Seated Leg Curl', 2, '6-10', '8-10'),
+        X_('Seated Calf Raise', 2, '6-10', '8-10')] },
+      { id: 'U2', n: 'Upper 2', ex: [
+        X_('Bench Press (Dumbbell)', 2, '6-10', '7-10'),
+        X_('Lat Dominant Row (Cable)', 2, '6-10', '7-10'),
+        X_('Incline Bench Press (Dumbbell)', 2, '6-10', '7-10'),
+        X_('Neutral Grip Lat Pulldown', 2, '6-10', '7-10'),
+        X_('Tricep Extension (Cable)', 2, '10-15', '10'),
+        X_('Hammer Curl (Cable)', 2, '10-15', '10')] },
+      { id: 'L2', n: 'Lower 2', ex: [
+        X_('Quad Dominant Leg Press', 2, '6-10', '7-9'),
+        X_('Leg Extension', 2, '10-15', '10'),
+        X_('Sissy Squat', 2, '1+', '9-10', 'As many good reps as you can'),
+        X_('Standing Lateral Raise (Dumbbell)', 3, '10-15', '10'),
+        X_('Straight Leg Calf Raise', 2, '6-10', '7-9'),
+        X_('Abs Crunch (Cable)', 2, '6-10', '7-9')] }] },
+    { id: 'torso', n: 'Chest & Back', days: [
+      { id: 'U1', n: 'Upper 1', ex: [] }, { id: 'L1', n: 'Lower 1', ex: [] }, { id: 'U2', n: 'Upper 2', ex: [] }, { id: 'L2', n: 'Lower 2', ex: [] }] },
+    { id: 'quads', n: 'Quads', days: [
+      { id: 'L1', n: 'Lower 1', ex: [] }, { id: 'U1', n: 'Upper 1', ex: [] }, { id: 'L2', n: 'Lower 2', ex: [] }, { id: 'U2', n: 'Upper 2', ex: [] }] },
+    { id: 'glutes', n: 'Glutes & Hamstrings', days: [
+      { id: 'L1', n: 'Lower 1', ex: [] }, { id: 'U1', n: 'Upper 1', ex: [] }, { id: 'L2', n: 'Lower 2', ex: [] }, { id: 'U2', n: 'Upper 2', ex: [] }] }
   ]
 };
 function today_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
 function program_() {
-  const raw = PropertiesService.getScriptProperties().getProperty('PROGRAM_UL');
-  return parseState_(raw) || DEFAULT_PROGRAM;
+  const P = PropertiesService.getScriptProperties();
+  const meta = parseState_(P.getProperty('PROGRAM_META'));
+  if (!meta) return DEFAULT_PROGRAM;
+  return { name: meta.name, notes: meta.notes,
+    focuses: (meta.focuses || []).map(f => parseState_(P.getProperty('PROGRAM_F_' + f.id)) || { id: f.id, n: f.n, days: [] }) };
+}
+const hasEx_ = f => f && (f.days || []).some(d => d.ex && d.ex.length);
+function focusOf_(prog, id) {
+  const fs = prog.focuses || [];
+  return fs.find(f => f.id === id && hasEx_(f)) || fs.find(hasEx_) || fs[0] || null;
 }
 function trainingOut_(st) {
   const t = st && st.training;
   if (!t || !t.on) return null;
-  return { on: true, start: t.start || '', prog: program_() };
+  const prog = program_(), f = focusOf_(prog, t.focus);
+  if (!f) return null;
+  return { on: true, start: t.start || '', focus: f.id,
+    focuses: (prog.focuses || []).filter(hasEx_).map(x => ({ id: x.id, n: x.n })),
+    prog: { name: prog.name, notes: prog.notes, focus: f.n, days: f.days.filter(d => d.ex && d.ex.length) } };
 }
-function cleanProgram_(p) {
-  if (!p || !Array.isArray(p.days)) return null;
+function cleanDays_(days) {
   const str = (v, n) => String(v == null ? '' : v).slice(0, n);
-  const out = { name: str(p.name, 80) || 'Program', notes: str(p.notes, 1500), days: [] };
-  p.days.slice(0, 7).forEach((d, i) => {
-    const ex = (Array.isArray(d.ex) ? d.ex : []).slice(0, 14)
-      .filter(e => e && String(e.n || '').trim())
+  return (Array.isArray(days) ? days : []).slice(0, 7).map((d, i) => ({
+    id: str(d.id, 8) || ('D' + (i + 1)), n: str(d.n, 40) || ('Day ' + (i + 1)),
+    ex: (Array.isArray(d.ex) ? d.ex : []).slice(0, 14).filter(e => e && String(e.n || '').trim())
       .map(e => ({ n: str(e.n, 60).trim(), sets: Math.max(1, Math.min(10, parseInt(e.sets, 10) || 1)),
-        reps: str(e.reps, 12), rpe: str(e.rpe, 8), rest: str(e.rest, 16), note: str(e.note, 120) }));
-    out.days.push({ id: str(d.id, 8) || ('D' + (i + 1)), n: str(d.n, 40) || ('Day ' + (i + 1)), ex: ex });
-  });
-  return out.days.length ? out : null;
+        reps: str(e.reps, 12), rpe: str(e.rpe, 8), rest: str(e.rest, 16), note: str(e.note, 120) })) }));
 }
 function adminSaveProgram_(req) {
-  const p = cleanProgram_(req.program);
-  if (!p) return { ok: false, error: 'bad_program' };
-  const s = JSON.stringify(p);
-  if (s.length > 8500) return { ok: false, error: 'program_too_big' };
-  PropertiesService.getScriptProperties().setProperty('PROGRAM_UL', s);
+  const p = req.program;
+  if (!p || !Array.isArray(p.focuses) || !p.focuses.length) return { ok: false, error: 'bad_program' };
+  const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+  const P = PropertiesService.getScriptProperties();
+  const meta = { name: str(p.name, 80) || 'Program', notes: str(p.notes, 1500), focuses: [] };
+  const out = [];
+  for (let i = 0; i < Math.min(8, p.focuses.length); i++) {
+    const f = p.focuses[i];
+    const id = str(f.id, 12).replace(/[^\w-]/g, '') || ('f' + i);
+    const clean = { id: id, n: str(f.n, 40) || 'Focus', days: cleanDays_(f.days) };
+    const s = JSON.stringify(clean);
+    if (s.length > 8500) return { ok: false, error: 'program_too_big' };
+    out.push([id, s]); meta.focuses.push({ id: id, n: clean.n });
+  }
+  out.forEach(x => P.setProperty('PROGRAM_F_' + x[0], x[1]));
+  P.setProperty('PROGRAM_META', JSON.stringify(meta));
   logActivity_('', 'Coach', 'coach', '', 'Coach updated the training program');
-  return { ok: true, program: p };
+  return { ok: true, program: program_() };
 }
 
 /* ---------------- formatting + cleanup ---------------- */
