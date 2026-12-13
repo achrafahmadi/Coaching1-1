@@ -273,8 +273,8 @@ function sync_(req) {
   set('Streak', s.streak); set('XP', s.xp); set('Level', s.level);
   set('Language', s.lang);
   if (req.state) {
-    const str = JSON.stringify(req.state);
-    if (str.length < 48000) sh.getRange(row, col_('State (do not edit)')).setValue(str);
+    const str = fitState_(req.state);
+    if (str) sh.getRange(row, col_('State (do not edit)')).setValue(str);
   }
 
   const ev = req.event;
@@ -349,7 +349,7 @@ function clientView_(r, full) {
     o.badges = (st && st.badges) || [];
     o.choices = (st && st.choices) || {};
     o.trainingInfo = (st && st.training) || null;
-    o.tlog = ((st && st.tlog) || []).slice(-60);
+    o.tlog = ((st && st.tlog) || []).slice(-TLOG_MAX);
     o.tbest = (st && st.tbest) || {};
   }
   return o;
@@ -561,10 +561,10 @@ function adminMerge_(req) {
     if (o['Joined'] && (!joined || new Date(o['Joined']) < new Date(joined))) { joined = o['Joined']; if (o['Start weight (kg)']) startW = o['Start weight (kg)']; }
   });
   st.tlog.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
-  if (st.tlog.length > 40) st.tlog = st.tlog.slice(-40);
+  if (st.tlog.length > TLOG_MAX) st.tlog = st.tlog.slice(-TLOG_MAX);
   st.coachRev = (st.coachRev || 0) + 1;   // the phone picks up the merged history
-  const str = JSON.stringify(st);
-  if (str.length >= 48000) return { ok: false, error: 'too_big' };
+  const str = fitState_(st);
+  if (!str) return { ok: false, error: 'too_big' };
   sh.getRange(keep, col_('State (do not edit)')).setValue(str);
   sh.getRange(keep, col_('Coach notes')).setValue(notes);
   if (joined) sh.getRange(keep, col_('Joined')).setValue(joined);
@@ -703,6 +703,17 @@ const DEFAULT_PROGRAM = {
 
   ]
 };
+// One Sheets cell holds at most 50,000 characters. Keep a full 15-week program of workouts,
+// and if the state still doesn't fit, drop the oldest workouts rather than stop saving.
+const TLOG_MAX = 64;
+function fitState_(st) {
+  let str = JSON.stringify(st);
+  while (str.length >= 48000 && st.tlog && st.tlog.length > 8) {
+    st.tlog = st.tlog.slice(Math.ceil(st.tlog.length / 8));
+    str = JSON.stringify(st);
+  }
+  return str.length < 48000 ? str : '';
+}
 function today_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
 function program_() {
   const P = PropertiesService.getScriptProperties();

@@ -668,6 +668,9 @@ function showVid(i){
 let pendingFocus=null;
 function pickFocus(id){
   if(!S.training||S.training.focus===id) return;
+  const dr=S.tdraft, typed=dr&&dr.date===today()&&Object.values(dr.v||{}).some(v=>v&&(v[0]||v[1]));
+  const saved=dr&&(S.tlog||[]).some(s=>s.d===dr.date&&s.day===dr.day);
+  if(typed&&!saved&&!confirm(tx('You have a workout in progress that is not finished. If you switch focus now, the sets you typed will be lost. Switch anyway?','عندك تمرين باقي ما ساليتيهش. إلا بدلتي التركيز دابا، السيريات اللي كتبتي غادي يتمسحو. واش نبدلو؟'))) return;
   pendingFocus=id; toast(tx('Switching focus…','كنبدلو التركيز…')); push({type:'profile',date:today(),details:'Training focus: '+id});
 }
 function openT(id){
@@ -714,7 +717,7 @@ function finishT(){
     if(s.length) x.push({n:e.n,s});});
   if(!x.length){toast(tx('Enter the reps of at least one set','دخل التكرارات ديال شي سيري على الأقل'));return}
   S.tlog=(S.tlog||[]).filter(s=>!(s.d===today()&&s.day===d.id));
-  S.tlog.push({d:today(),day:d.id,n:d.n,x}); if(S.tlog.length>40) S.tlog=S.tlog.slice(-40);
+  S.tlog.push({d:today(),day:d.id,n:d.n,x}); if(S.tlog.length>64) S.tlog=S.tlog.slice(-64);
   S.tbest=S.tbest||{}; const prs=[];
   x.forEach(e=>e.s.forEach(st=>{const v=e1(st[0],st[1]),b=S.tbest[e.n]; if(v&&(!b||v>b.v+0.01)){if(b&&!prs.includes(e.n))prs.push(e.n);S.tbest[e.n]={kg:st[0],r:st[1],v:Math.round(v*10)/10,d:today()}}}));
   const sets=x.reduce((a,e)=>a+e.s.length,0);
