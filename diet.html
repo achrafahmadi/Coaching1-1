@@ -595,7 +595,8 @@ function lastOf(name,skipToday){for(let i=(S.tlog||[]).length-1;i>=0;i--){const 
 function nextDay(){const p=tProg(),L=S.tlog||[];if(!L.length)return p.days[0];const i=p.days.findIndex(d=>d.id===L[L.length-1].day);return p.days[(i+1)%p.days.length]||p.days[0]}
 const dShort=d=>new Date(d+'T12:00:00').toLocaleDateString(AR()?'ar-MA':'en-GB',{weekday:'short',day:'numeric',month:'short'});
 function trainView(){
-  const p=tProg(); if(tDay&&p.days.find(d=>d.id===tDay)) return sessionView(p.days.find(d=>d.id===tDay));
+  const p=tProg(); if(!p) return trainLocked();
+  if(tDay&&p.days.find(d=>d.id===tDay)) return sessionView(p.days.find(d=>d.id===tDay));
   const wk=tWeek(), deload=wk%6===0, nx=nextDay(), L=S.tlog||[];
   const lastDone=id=>{for(let i=L.length-1;i>=0;i--)if(L[i].day===id)return L[i].d;return null};
   const bests=Object.entries(S.tbest||{}).sort((a,b)=>b[1].v-a[1].v).slice(0,6);
@@ -607,6 +608,19 @@ function trainView(){
   ${bests.length?`<div class="h2">🏆 ${tx('Personal bests','أحسن أرقام')}</div><div class="card">${bests.map(([n,b])=>`<div class="row-l"><span dir="ltr">${esc(n)}</span><b dir="ltr">${kgf(b.kg)} kg × ${b.r}</b></div>`).join('')}</div>`:''}
   ${L.length?`<div class="h2">${tx('Recent workouts','آخر التمارين')} <small>${L.length}</small></div><div class="card">${L.slice(-6).reverse().map(s=>`<div class="row-l"><span>${esc(s.n||s.day)}</span><b>${dShort(s.d)} · ${(s.x||[]).reduce((a,x)=>a+x.s.length,0)} ${tx('sets','سيري')}</b></div>`).join('')}</div>`:''}
   <div class="foot">${tx('ACHRAF AHMADI COACHING','أشرف أحمدي كوتشينگ')}</div>`;
+}
+function trainLocked(){
+  const n=(S.auth&&S.auth.name)||'';
+  const msg=AR()?`السلام أشرف 👋 أنا ${n}، بغيت ندخل لبرنامج التمارين أبر / لوور فالآپ.`:`Hi Achraf 👋 I'm ${n}. I'd like to join the Upper / Lower training program in the app.`;
+  const pts=[['📅',tx('4-day Upper / Lower program','برنامج أبر / لوور 4 أيام فالسيمانة')],['📝',tx('Log every set: kg and reps','سجل كل سيري: الكيلو والتكرارات')],['📈',tx('See your last session and when to add weight','شوف آخر حصة وفوقاش تزيد الوزن')],['🏆',tx('Personal bests, followed by Achraf','الأرقام ديالك، وأشرف كيتبعك')]];
+  return `<div class="top"><div><div class="brand">${tx('TRAINING','التمرين')}</div><div class="hello">${tx('Training program','برنامج التمارين')} 🔒</div></div>${langBtn()}</div>
+  <div class="card" style="background:var(--navy);color:#fff;text-align:center;padding:24px 18px">
+    <div style="font-size:40px">🏋️</div>
+    <div style="font-weight:800;font-size:18px;margin:8px 0 4px">${tx('For coaching clients','خاص بالكليان ديال الكوتشينگ')}</div>
+    <div style="color:#B8C2D0;font-size:13px;font-weight:600;margin-bottom:16px">${tx('Achraf unlocks it for you. It appears here straight away.','أشرف كيفتحو ليك ويبان هنا ديريكت.')}</div>
+    <div style="text-align:start;margin:0 0 18px">${pts.map(([e,t])=>`<div style="display:flex;gap:10px;align-items:center;padding:7px 0;font-weight:700;font-size:14px"><span style="font-size:18px">${e}</span>${t}</div>`).join('')}</div>
+    <a class="done-btn" style="text-decoration:none;background:#25D366" href="https://wa.me/${WA}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" onclick="upsellClick('whatsapp','train')">💬 ${tx('Ask Achraf on WhatsApp','طلب من أشرف فالواتساب')}</a>
+  </div>`;
 }
 function openT(id){
   tDay=id; const p=tProg(), d=p.days.find(x=>x.id===id);
@@ -668,9 +682,8 @@ function render(){
   const R=document.getElementById('root');
   if(API_URL&&!S.auth){loginView();return}
   if(draft||!S.profile){if(!draft)startWizard();else wizView();return}
-  if(view==='train'&&!(S.training&&S.training.prog)) view='today';
   const V={today:todayView,plan:planView,train:trainView,progress:progressView,shop:shopView,me:meView}[view]();
-  const tabs=[['today','🏠',tx('Today','اليوم')],['plan','📋',tx('Plan','البلان')],...(S.training&&S.training.prog?[['train','🏋️',tx('Train','التمرين')]]:[]),['progress','📈',tx('Progress','التقدم')],['shop','🛒',tx('Shop','الشوبينگ')],['me','🙋‍♂️',tx('Me','أنا')]];
+  const tabs=[['today','🏠',tx('Today','اليوم')],['plan','📋',tx('Plan','البلان')],['train','🏋️',tx('Train','التمرين')],['progress','📈',tx('Progress','التقدم')],['shop','🛒',tx('Shop','الشوبينگ')],['me','🙋‍♂️',tx('Me','أنا')]];
   setTimeout(maybeUpsell,0);
   R.innerHTML=`<div class="app">${V}</div><nav class="nav">${tabs.map(([k,i,l])=>`<button class="${view===k?'on':''}" onclick="go('${k}')"><span class="ni">${i}</span>${l}</button>`).join('')}</nav>`;
 }
@@ -722,7 +735,7 @@ async function flush(){
       if(!res.ok){ if(ev) syncQueue.unshift(ev); throw new Error(res.error); }
       if(res.coachUpdate){ applyCoachUpdate(res.coachUpdate); syncQueue.push(null); }
       if('training' in res){ const was=JSON.stringify(S.training||null), now=JSON.stringify(res.training||null);
-        if(was!==now){ const turnedOn=!S.training&&res.training; S.training=res.training||null; if(!S.training&&view==='train')view='today'; save(); render();
+        if(was!==now){ const turnedOn=!S.training&&res.training; S.training=res.training||null; save(); render();
           if(turnedOn) setTimeout(()=>toast(tx('🏋️ Achraf unlocked your training program','🏋️ أشرف فتح ليك برنامج التمارين')),400); } }
     }while(syncQueue.length);
     S.dirty=false; save(); syncState='ok';
