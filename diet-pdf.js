@@ -89,10 +89,11 @@
     carb = Math.max(0, carb + (p.carbAdj || 0));
     return {T:{P:pro,C:carb,F:fat}, R:{P:pro,C:Math.round(carb*(1-SET.restCarb)),F:fat}};
   }
-  // One food line: grams sized so it gives `macro` grams of its main macro.
-  function line(f, macro) {
+  // One food line, exactly as the website sizes and counts it: grams give `macro` grams of the
+  // food's main macro, and only that macro is counted (so totals match the app's targets).
+  function line(f, k, macro) {
     const g = r5(macro / f.v * 100);
-    return {f, g, kcal: Math.round(f.k*g/100), p: r1(f.p*g/100), c: r1(f.c*g/100), fa: r1(f.f*g/100)};
+    return {f, k, g, macro, kcal: macro * (k === 'F' ? 9 : 4)};
   }
   function dayPlan(profile, choices, key) {
     const t = targets(profile)[key], meals = key === 'T' ? TMEALS : RMEALS;
@@ -102,14 +103,14 @@
         const macro = k === 'F' ? Math.round(t.F*m.s[2]) : r5(t[k]*m.s[j]);
         if (!macro) return;
         const name = (choices && choices[key] && choices[key][i] && choices[key][i][k]) || m.d[j];
-        const main = line(food(k, name), macro);
+        const main = line(food(k, name), k, macro);
         rows.push(main);
         const alt = ALT[main.f.n];
-        if (alt && k !== 'F') rows.push({...line(food(k, alt), macro), or: true});
+        if (alt && k !== 'F') rows.push({...line(food(k, alt), k, macro), or: true});
       });
       const mains = rows.filter(r => !r.or);
-      const sum = key2 => r1(mains.reduce((a, r) => a + r[key2], 0));
-      return {m, rows, kcal: mains.reduce((a, r) => a + r.kcal, 0), P: Math.round(sum('p')), C: Math.round(sum('c')), F: Math.round(sum('fa'))};
+      const sum = k => mains.filter(r => r.k === k).reduce((a, r) => a + r.macro, 0);
+      return {m, rows, kcal: mains.reduce((a, r) => a + r.kcal, 0), P: sum('P'), C: sum('C'), F: sum('F')};
     });
   }
 
@@ -171,7 +172,7 @@
         const note = ri === 0 && pm.m.tip ? `<td class="note tip">${esc(pm.m.tip)}</td>` : `<td class="note">${esc(r.f.how)}</td>`;
         body += `<tr class="${r.or ? 'or' : ''}">
           ${ri === 0 ? `<td class="meal" rowspan="${n}">${esc(pm.m.n[0].toUpperCase())}<br><bdi class="ar" dir="rtl">${esc(pm.m.n[1])}</bdi></td>` : ''}
-          <td class="food">${foodCell}</td><td>${r.g}</td><td>${unit}</td><td>${r.kcal}</td><td>${r.p.toFixed(1)}</td><td>${r.c.toFixed(1)}</td><td>${r.fa.toFixed(1)}</td>
+          <td class="food">${foodCell}</td><td>${r.g}</td><td>${unit}</td><td>${r.kcal}</td>${['P','C','F'].map(k => `<td>${r.k === k ? r.macro : '—'}</td>`).join('')}
           ${mac}
           ${ri === 0 ? `<td class="tot" rowspan="${n}">${pm.kcal.toLocaleString('en-US')} kcal</td>` : ''}
           ${note}</tr>`;
@@ -184,7 +185,7 @@
       <div class="hd"><div class="b">ACHRAF AHMADI COACHING</div><div class="c">${who}</div><div class="r">${title}</div></div>
       <table><thead><tr><th style="width:105px">MEAL</th><th>FOOD</th><th>AMOUNT</th><th>UNIT</th><th>KCAL</th><th>PRO(g)</th><th>CHO(g)</th><th>FAT(g)</th><th>MACRO</th><th>VALUE</th><th>TOTAL</th><th>NOTES</th></tr></thead>
       <tbody>${body}</tbody></table>
-      <div class="foot"><b>OR ROWS:</b> <i>Pick ONE line per slot: the main food or the OR food below it. Weights are raw or dry unless the note says otherwise. Totals use the main lines.</i></div>
+      <div class="foot"><b>OR ROWS:</b> <i>Pick ONE line per slot: the main food or the OR food below it. Weights are raw or dry unless the note says otherwise. Totals use the main lines and match the plan in the app.</i></div>
     </section>`;
   }
 
