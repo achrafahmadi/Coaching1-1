@@ -112,12 +112,22 @@ function hash_(s) {
   return raw.map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
 }
 function sheet_(name) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name); }
-function findRow_(sh, phone) {
+// Same number written two ways (0612…, 612…, 212612…) is one client. If old duplicates exist,
+// the most recently active row is used.
+function findRows_(sh, phone) {
   const n = sh.getLastRow();
-  if (n < 2) return -1;
+  if (n < 2) return [];
   const ids = sh.getRange(2, 1, n - 1, 1).getValues();
-  for (let i = 0; i < ids.length; i++) if (cleanPhone_(ids[i][0]) === phone) return i + 2;
-  return -1;
+  const rows = [];
+  for (let i = 0; i < ids.length; i++) if (cleanPhone_(ids[i][0]) === phone) rows.push(i + 2);
+  if (rows.length < 2) return rows;
+  const la = col_('Last active');
+  const t = r => { const v = sh.getRange(r, la).getValue(); const d = v instanceof Date ? v : new Date(v); return isNaN(d) ? 0 : d.getTime(); };
+  return rows.map(r => [r, t(r)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+function findRow_(sh, phone) {
+  const rows = findRows_(sh, phone);
+  return rows.length ? rows[0] : -1;
 }
 
 // Columns are found by their header name, so new columns can be added safely.
@@ -228,7 +238,17 @@ function sync_(req) {
       if (server.profile) req.state.profile = server.profile;
       if (server.choices) req.state.choices = server.choices;
       req.state.coachRev = srvRev;
-      coachUpdate = { profile: server.profile || null, choices: server.choices || null, coachRev: srvRev };
+      // Keep any history the server has that the phone doesn't (e.g. after the coach merged duplicates).
+      const h = { log: {}, weights: {}, tlog: [], tbest: {} };
+      req.state.log = req.state.log || {}; req.state.weights = req.state.weights || {};
+      Object.keys(server.log || {}).forEach(d => { if (!req.state.log[d]) { req.state.log[d] = server.log[d]; h.log[d] = server.log[d]; } });
+      Object.keys(server.weights || {}).forEach(d => { if (req.state.weights[d] == null) { req.state.weights[d] = server.weights[d]; h.weights[d] = server.weights[d]; } });
+      const seen = {}; (req.state.tlog = req.state.tlog || []).forEach(x => seen[x.d + x.day] = 1);
+      (server.tlog || []).forEach(x => { if (!seen[x.d + x.day]) { req.state.tlog.push(x); h.tlog.push(x); } });
+      req.state.tlog.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
+      req.state.tbest = req.state.tbest || {};
+      Object.keys(server.tbest || {}).forEach(k => { if (!req.state.tbest[k] || server.tbest[k].v > req.state.tbest[k].v) { req.state.tbest[k] = server.tbest[k]; h.tbest[k] = server.tbest[k]; } });
+      coachUpdate = { profile: server.profile || null, choices: server.choices || null, coachRev: srvRev, history: h };
     }
   }
 
@@ -285,6 +305,7 @@ function admin_(req) {
     case 'adminUpdate': return adminUpdate_(req);
     case 'adminGetProgram': return { ok: true, program: program_() };
     case 'adminSaveProgram': return adminSaveProgram_(req);
+    case 'adminMerge': return adminMerge_(req);
   }
   return { ok: false, error: 'unknown_action' };
 }
@@ -338,7 +359,16 @@ function allRows_() {
 }
 
 function adminList_() {
-  return { ok: true, clients: allRows_().filter(r => r['Phone'] !== '').map(r => clientView_(r, false)) };
+  const all = allRows_().filter(r => r['Phone'] !== '').map(r => clientView_(r, false));
+  // One entry per number: keep the most recently active, count the rest as duplicates.
+  const by = {};
+  all.forEach(c => {
+    const o = by[c.phone];
+    if (!o) { by[c.phone] = c; c.dupes = 0; return; }
+    const newer = String(c.lastActive) > String(o.lastActive) ? c : o;
+    newer.dupes = (o.dupes || 0) + 1; by[c.phone] = newer;
+  });
+  return { ok: true, clients: Object.keys(by).map(k => by[k]) };
 }
 
 function adminClient_(req) {
@@ -361,6 +391,12 @@ function adminClient_(req) {
     }
   }
   client.activity = activity;
+  client.dupes = findRows_(sh, phone).slice(1).map(rr => {
+    const o = rowObj_(sh.getRange(rr, 1, 1, sh.getLastColumn()).getValues()[0]);
+    const st = parseState_(o['State (do not edit)']);
+    return { name: o['Name'] || '', stored: String(o['Phone']), joined: iso_(o['Joined']), lastActive: iso_(o['Last active']),
+      days: st ? Object.keys(st.log || {}).length : 0, weighIns: st ? Object.keys(st.weights || {}).length : 0, workouts: st && st.tlog ? st.tlog.length : 0 };
+  });
   return { ok: true, client: client };
 }
 
@@ -483,6 +519,52 @@ function adminUpdate_(req) {
   }
   if (changes.length) logActivity_(phone, name, 'coach', '', 'Coach updated ' + changes.join(', '));
   return { ok: true };
+}
+
+/* ---------------- merge duplicate rows of one number ---------------- */
+// Keeps the most recently active row (its login PIN stays), copies over the other rows'
+// meal log, weigh-ins, workouts and notes where the kept row has nothing, then deletes them.
+function adminMerge_(req) {
+  const phone = cleanPhone_(req.phone);
+  const sh = sheet_(TABS.clients);
+  const rows = findRows_(sh, phone);
+  if (rows.length < 2) return { ok: true, merged: 0 };
+  const width = sh.getLastColumn();
+  const keep = rows[0];
+  const kv = rowObj_(sh.getRange(keep, 1, 1, width).getValues()[0]);
+  const st = parseState_(kv['State (do not edit)']) || { choices: {}, log: {}, xp: 0, badges: [], shop: {}, weights: {}, upsell: { shown: [] } };
+  st.log = st.log || {}; st.weights = st.weights || {}; st.tlog = st.tlog || []; st.tbest = st.tbest || {}; st.badges = st.badges || [];
+  let notes = String(kv['Coach notes'] || '');
+  let joined = kv['Joined'], startW = kv['Start weight (kg)'];
+  rows.slice(1).forEach(r => {
+    const o = rowObj_(sh.getRange(r, 1, 1, width).getValues()[0]);
+    const os = parseState_(o['State (do not edit)']);
+    if (os) {
+      Object.keys(os.log || {}).forEach(d => { if (!st.log[d]) st.log[d] = os.log[d]; });
+      Object.keys(os.weights || {}).forEach(d => { if (st.weights[d] == null) st.weights[d] = os.weights[d]; });
+      const seen = {}; st.tlog.forEach(x => seen[x.d + x.day] = 1);
+      (os.tlog || []).forEach(x => { if (!seen[x.d + x.day]) st.tlog.push(x); });
+      Object.keys(os.tbest || {}).forEach(k => { if (!st.tbest[k] || os.tbest[k].v > st.tbest[k].v) st.tbest[k] = os.tbest[k]; });
+      (os.badges || []).forEach(b => { if (st.badges.indexOf(b) < 0) st.badges.push(b); });
+      st.xp = Math.max(st.xp || 0, os.xp || 0);
+      if (!st.profile && os.profile) st.profile = os.profile;
+      if (!st.training && os.training) st.training = os.training;
+    }
+    if (o['Coach notes'] && notes.indexOf(String(o['Coach notes'])) < 0) notes += (notes ? '\n' : '') + o['Coach notes'];
+    if (o['Joined'] && (!joined || new Date(o['Joined']) < new Date(joined))) { joined = o['Joined']; if (o['Start weight (kg)']) startW = o['Start weight (kg)']; }
+  });
+  st.tlog.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  if (st.tlog.length > 40) st.tlog = st.tlog.slice(-40);
+  st.coachRev = (st.coachRev || 0) + 1;   // the phone picks up the merged history
+  const str = JSON.stringify(st);
+  if (str.length >= 48000) return { ok: false, error: 'too_big' };
+  sh.getRange(keep, col_('State (do not edit)')).setValue(str);
+  sh.getRange(keep, col_('Coach notes')).setValue(notes);
+  if (joined) sh.getRange(keep, col_('Joined')).setValue(joined);
+  if (startW) sh.getRange(keep, col_('Start weight (kg)')).setValue(startW);
+  rows.slice(1).sort((a, b) => b - a).forEach(r => sh.deleteRow(r));   // bottom-up so row numbers stay valid
+  logActivity_(phone, kv['Name'], 'coach', '', 'Coach merged ' + (rows.length - 1) + ' duplicate account(s) into this one');
+  return { ok: true, merged: rows.length - 1 };
 }
 
 /* ---------------- training program (coach only) ---------------- */

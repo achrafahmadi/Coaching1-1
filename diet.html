@@ -746,6 +746,10 @@ function applyCoachUpdate(u){
   // Achraf changed this client's plan from the admin page: his version wins.
   if(u.profile) S.profile={...(S.profile||{}),...u.profile};
   if(u.choices) S.choices=u.choices;
+  const h=u.history; if(h){ S.log=S.log||{}; S.weights=S.weights||{}; S.tlog=S.tlog||[]; S.tbest=S.tbest||{};
+    Object.keys(h.log||{}).forEach(d=>{if(!S.log[d])S.log[d]=h.log[d]}); Object.keys(h.weights||{}).forEach(d=>{if(S.weights[d]==null)S.weights[d]=h.weights[d]});
+    const seen={}; S.tlog.forEach(x=>seen[x.d+x.day]=1); (h.tlog||[]).forEach(x=>{if(!seen[x.d+x.day])S.tlog.push(x)}); S.tlog.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+    Object.keys(h.tbest||{}).forEach(k=>{if(!S.tbest[k]||h.tbest[k].v>S.tbest[k].v)S.tbest[k]=h.tbest[k]}); }
   S.coachRev=u.coachRev; draft=null; save();
   if(S.profile){const L=dayLog(); if(!L.done.length) L.type=S.profile.days>0?'T':'R';}
   render(); setTimeout(()=>toast(tx('📋 Achraf updated your plan','📋 أشرف حدّث البلان ديالك')),300);

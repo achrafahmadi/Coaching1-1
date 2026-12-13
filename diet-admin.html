@@ -267,6 +267,7 @@ function flags(c){
   const w=daysSince(c.lastWeigh);
   if(c.hasPlan && (w===null||w>=7)) f.push(['warn',w===null?'No weigh-in':'No weigh-in '+w+'d']);
   if(/^(Too|Drifting)/.test(c.advice||'')) f.push(['warn','Off track']);
+  if(c.dupes>0) f.push(['red','Duplicate account']);
   if(c.training){const t=daysSince(c.lastWorkout); if(t===null||t>=7) f.push(['warn',t===null?'No workout logged':'No workout '+t+'d'])}
   return f;
 }
@@ -367,6 +368,11 @@ function clientView(){
       <div style="margin-top:6px">${f.length?f.map(([k,l])=>`<span class="tag ${k}">${l}</span>`).join(''):'<span class="tag ok">✓ On track</span>'}</div></div>
       <div class="sp"></div>
       <a class="btn wa" href="https://wa.me/${c.phone}" target="_blank" rel="noopener">💬 WhatsApp</a></div>
+    ${(c.dupes||[]).length?`<div class="card" style="border:2px solid var(--warn,#C77700)"><h2>⚠️ ${c.dupes.length} duplicate account${c.dupes.length>1?'s':''} with this number</h2>
+      <div class="small">The same number was saved in another format before, so this client has more than one account. This page shows the most recently active one.</div>
+      <div class="small" style="margin:8px 0">${c.dupes.map(d=>`• <b>${esc(d.name)||'—'}</b> (saved as ${esc(d.stored)}) · joined ${d.joined?new Date(d.joined).toLocaleDateString('en-GB'):'—'} · last active ${ago(d.lastActive)} · ${d.days} days logged, ${d.weighIns} weigh-ins${d.workouts?', '+d.workouts+' workouts':''}`).join('<br>')}</div>
+      <div class="small muted" style="margin-bottom:10px">Merge keeps this account and its PIN, copies the other account's logged days, weigh-ins, workouts and notes into it, then deletes the other account.</div>
+      <button class="btn" id="mergeBtn" onclick="mergeDupes()">Merge into one account</button></div>`:''}
     <div class="grid">
       <div class="col">
         <div class="card"><div class="kpis">
@@ -601,6 +607,12 @@ async function saveProgram(){
   renderProgram();
 }
 
+async function mergeDupes(){
+  if(!confirm('Merge the duplicate account(s) into this one? The other account(s) will be deleted after their data is copied here.')) return;
+  const btn=document.getElementById('mergeBtn'); btn.disabled=true; btn.textContent='Merging…';
+  try{const res=await api('adminMerge',{phone:cur.phone}); if(res.ok){toast('Merged ✓');clients=null;loadClient(cur.phone)} else {toast(errText(res.error));btn.disabled=false;btn.textContent='Merge into one account'}}
+  catch(e){btn.disabled=false;btn.textContent='Merge into one account'}
+}
 async function saveNotes(){
   const notes=document.getElementById('notes').value;
   try{const res=await api('adminUpdate',{phone:cur.phone,notes}); if(res.ok){cur.notes=notes;toast('Notes saved ✓')} else toast(errText(res.error))}catch(e){}
