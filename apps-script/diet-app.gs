@@ -576,57 +576,140 @@ function adminMerge_(req) {
 
 /* ---------------- training program (coach only) ---------------- */
 // The program has one version per muscle focus. Each focus is stored in its own Script Property
-// (PROGRAM_F_<id>, they are size-limited) plus PROGRAM_META for the name, notes and focus list.
+// (PROGRAM2_F_<id>, they are size-limited) plus PROGRAM2_META for the name, notes and focus list.
 // Clients only receive their own focus, and only while the coach has switched the program on.
-const X_ = (n, sets, reps, rpe, note) => ({ n: n, sets: sets, reps: reps, rpe: rpe, rest: '', note: note || '' });
+const X_ = (n, sets, reps, rpe, note, yt) => ({ n: n, sets: sets, reps: reps, rpe: rpe, rest: '', note: note || '', vid: yt ? 'https://youtu.be/' + yt : '' });
 const DEFAULT_PROGRAM = {
   name: 'Upper / Lower Hypertrophy — 4 days',
-  notes: 'Start each exercise at a weight you can do with good form at the bottom of the rep range, same weight on every set. When all sets reach the top of the range, add the smallest weight jump next time and start again at the bottom. RPE: 10 = no reps left in the tank, 9 = 1 left, 8 = 2 left, 7 = 3 left.',
+  notes: 'Train 4 days a week (e.g. Mon, Tue, Thu, Fri or Sat), in the order shown. Weeks 1-14 repeat the same workouts; week 15 is a full rest week, then start again.\nStart each exercise at a weight you can do with good form at the bottom of the rep range, same weight on every set. When you have hit the top of the range on all sets twice (not necessarily in a row), add the smallest weight jump and start again at the bottom.\nRPE: 10 = no reps left in the tank, 9 = 1 left, 8 = 2 left, 7 = 3 left.',
   focuses: [
     { id: 'arms', n: 'Arms & Delts', days: [
       { id: 'U1', n: 'Upper 1', ex: [
-        X_('Seated Front Raise (Dumbbell)', 1, '10-15', '10'),
-        X_('Seated Anterior Delt Press', 3, '6-10', '7-10'),
-        X_('Standing Lateral Raise (Cable)', 3, '10-17', '8-10'),
-        X_('Standing Overhead Tricep Extension (Cable)', 3, '10-15', '10'),
-        X_('Prone Rear Delt Fly (Dumbbell)', 1, '10-15', '10'),
-        X_('Prone Rear Delt Row (Cable)', 3, '6-10', '7-10'),
-        X_('Standing Bicep Curl (Cable)', 3, '10-17', '10')] },
+        X_("Seated Front Raise (Dumbbell)", 1, '10-15', '10', "Cable or dumbbell. Brief hold at the top. Or: Seated Front Raise (Cable)", 'hSE_NDKUr4E'),
+        X_("Seated Anterior Delt Press", 3, '6-10', '7-10', "1 second hold in the stretched position", '8muG4l-2qzw'),
+        X_("Standing Lateral Raise (Cable)", 3, '10-17', '8-10', "Wrist level & across body. 1 second hold in the stretched position", 'hLrFCb1fm3w'),
+        X_("Standing Overhead Tricep Extension (Cable)", 3, '10-15', '10', "Triceps lengthened. 1 second hold in the stretched position", 'jtLTcED38Dg'),
+        X_("Prone Rear Delt Fly (Dumbbell)", 1, '10-15', '10', "Brief hold at top", 'CI4YSJjkHiI'),
+        X_("Prone Rear Delt Row (Cable)", 3, '6-10', '7-10', "Cable or dumbbell. 1 second hold in the stretched position. Or: Prone Rear Delt Row (Dumbbell)", 'X9HZqdwLG2Y'),
+        X_("Standing Bicep Curl (Cable)", 3, '10-17', '10', "Biceps in lengthened position. 1 second hold in the stretched position", 'fV9BpknCjGM')] },
       { id: 'L1', n: 'Lower 1', ex: [
-        X_('Glute Bridge (Barbell)', 1, '10-15', '10'),
-        X_('Romanian Deadlift (Barbell)', 2, '6-10', '7-8'),
-        X_('Hip Dominant Leg Press', 2, '6-10', '7-9'),
-        X_('Seated Leg Curl', 2, '6-10', '8-10'),
-        X_('Seated Calf Raise', 2, '6-10', '8-10')] },
+        X_("Glute Bridge (Barbell)", 1, '10-15', '10', "Brief hold at top", '6EhYj5eSngY'),
+        X_("Romanian Deadlift (Barbell)", 2, '6-10', '7-8', "2 second hold in the stretched position", 'zzy69jeonuQ'),
+        X_("Hip Dominant Leg Press", 2, '6-10', '7-9', "No pause", '2WzJbFY__lk'),
+        X_("Seated Leg Curl", 2, '6-10', '8-10', "2 second hold in the stretched position. Or: Lying Hamstring Curl", '_tDFqltIZaA'),
+        X_("Seated Calf Raise", 2, '6-10', '8-10', "2-3 sec pause at the bottom & drive ankles forward as much as possible", 'wunwfcVol2I')] },
       { id: 'U2', n: 'Upper 2', ex: [
-        X_('Bench Press (Dumbbell)', 2, '6-10', '7-10'),
-        X_('Lat Dominant Row (Cable)', 2, '6-10', '7-10'),
-        X_('Incline Bench Press (Dumbbell)', 2, '6-10', '7-10'),
-        X_('Neutral Grip Lat Pulldown', 2, '6-10', '7-10'),
-        X_('Tricep Extension (Cable)', 2, '10-15', '10'),
-        X_('Hammer Curl (Cable)', 2, '10-15', '10')] },
+        X_("Bench Press (Dumbbell)", 2, '6-10', '7-10', "1 second hold in the stretched position", 'hm_TrCkhJgo'),
+        X_("Lat Dominant Row (Cable)", 2, '6-10', '7-10', "1 second hold in the stretched position", '0G3W83dFUeY'),
+        X_("Incline Bench Press (Dumbbell)", 2, '6-10', '7-10', "1 second hold in the stretched position", '6Oa_GPkz8QQ'),
+        X_("Neutral Grip Lat Pulldown", 2, '6-10', '7-10', "1 second hold in the stretched position", 'KgZqDuNx7rI'),
+        X_("Tricep Extension (Cable)", 2, '10-15', '10', "Position: on knees. 1 second hold in the stretched position", '38lXlNqTRbU'),
+        X_("Hammer Curl (Cable)", 2, '10-15', '10', "Position: facing away. 1 second hold in the stretched position", 'Bx4A5FYZfAU')] },
       { id: 'L2', n: 'Lower 2', ex: [
-        X_('Quad Dominant Leg Press', 2, '6-10', '7-9'),
-        X_('Leg Extension', 2, '10-15', '10'),
-        X_('Sissy Squat', 2, '1+', '9-10', 'As many good reps as you can'),
-        X_('Standing Lateral Raise (Dumbbell)', 3, '10-15', '10'),
-        X_('Straight Leg Calf Raise', 2, '6-10', '7-9'),
-        X_('Abs Crunch (Cable)', 2, '6-10', '7-9')] }] },
+        X_("Quad Dominant Leg Press", 2, '6-10', '7-9', "2 second hold in the stretched position. Or: Hack Squat", 'A218isnErfM'),
+        X_("Leg Extension", 2, '10-15', '10', "Brief hold at top", 'tRWzcZ5cnNc'),
+        X_("Sissy Squat", 2, '1+', '9-10', "As many good reps as you can. On hack squat or as in the video. 1 second hold in the stretched position", 'VUiFlZ2FsKA'),
+        X_("Standing Lateral Raise (Dumbbell)", 3, '10-15', '10', "Brief hold at top", 'Y29xKcze8Ik'),
+        X_("Straight Leg Calf Raise", 2, '6-10', '7-9', "2 second hold at the bottom", '2SOQbnSJSbo'),
+        X_("Abs Crunch (Cable)", 2, '6-10', '7-9', "Position: kneel down. 1 second hold in the stretched position", '_GUFTy1oBZY')] }] },
     { id: 'torso', n: 'Chest & Back', days: [
-      { id: 'U1', n: 'Upper 1', ex: [] }, { id: 'L1', n: 'Lower 1', ex: [] }, { id: 'U2', n: 'Upper 2', ex: [] }, { id: 'L2', n: 'Lower 2', ex: [] }] },
+      { id: 'U1', n: 'Upper 1', ex: [
+        X_("Bench Press (Dumbbell)", 3, '6-10', '7-10', "1 second hold in the stretched position", 'hm_TrCkhJgo'),
+        X_("Lat Dominant Row (Cable)", 3, '6-10', '7-10', "1 second hold in the stretched position", '0G3W83dFUeY'),
+        X_("Incline Bench Press (Dumbbell)", 3, '6-10', '7-10', "1 second hold in the stretched position", '6Oa_GPkz8QQ'),
+        X_("Neutral Grip Lat Pulldown", 3, '6-10', '7-10', "1 second hold in the stretched position", 'KgZqDuNx7rI'),
+        X_("Tricep Extension (Cable)", 2, '10-15', '10', "Position: on knees. 1 second hold in the stretched position", '38lXlNqTRbU'),
+        X_("Hammer Curl (Cable)", 2, '10-15', '10', "Position: facing away. 1 second hold in the stretched position", 'Bx4A5FYZfAU')] },
+      { id: 'L1', n: 'Lower 1', ex: [
+        X_("Glute Bridge (Barbell)", 1, '10-15', '10', "Brief hold at top", '6EhYj5eSngY'),
+        X_("Romanian Deadlift (Barbell)", 2, '6-10', '7-8', "2 second hold in the stretched position", 'zzy69jeonuQ'),
+        X_("Hip Dominant Leg Press", 2, '6-10', '7-9', "No pause", '2WzJbFY__lk'),
+        X_("Seated Leg Curl", 2, '6-10', '8-10', "2 second hold in the stretched position. Or: Lying Hamstring Curl", '_tDFqltIZaA'),
+        X_("Seated Calf Raise", 2, '6-10', '8-10', "2-3 sec pause at the bottom & drive ankles forward as much as possible", 'wunwfcVol2I')] },
+      { id: 'U2', n: 'Upper 2', ex: [
+        X_("Seated Front Raise (Dumbbell)", 1, '10-15', '10', "Cable or dumbbell. Brief hold at the top. Or: Seated Front Raise (Cable)", 'hSE_NDKUr4E'),
+        X_("Seated Anterior Delt Press", 2, '6-10', '7-10', "1 second hold in the stretched position", '8muG4l-2qzw'),
+        X_("Standing Lateral Raise (Cable)", 2, '10-17', '8-10', "Wrist level & across body. 1 second hold in the stretched position", 'hLrFCb1fm3w'),
+        X_("Standing Overhead Tricep Extension (Cable)", 2, '10-15', '10', "Triceps lengthened. 1 second hold in the stretched position", 'jtLTcED38Dg'),
+        X_("Prone Rear Delt Fly (Dumbbell)", 1, '10-15', '10', "Brief hold at top", 'CI4YSJjkHiI'),
+        X_("Prone Rear Delt Row (Cable)", 3, '6-10', '7-10', "Cable or dumbbell. 1 second hold in the stretched position. Or: Prone Rear Delt Row (Dumbbell)", 'X9HZqdwLG2Y'),
+        X_("Standing Bicep Curl (Cable)", 2, '10-17', '10', "Biceps in lengthened position. 1 second hold in the stretched position", 'fV9BpknCjGM')] },
+      { id: 'L2', n: 'Lower 2', ex: [
+        X_("Quad Dominant Leg Press", 2, '6-10', '7-9', "2 second hold in the stretched position. Or: Hack Squat", 'A218isnErfM'),
+        X_("Leg Extension", 2, '10-15', '10', "Brief hold at top", 'tRWzcZ5cnNc'),
+        X_("Sissy Squat", 2, '1+', '9-10', "As many good reps as you can. On hack squat or as in the video. 1 second hold in the stretched position", 'VUiFlZ2FsKA'),
+        X_("Standing Lateral Raise (Dumbbell)", 2, '10-15', '10', "Brief hold at top", 'Y29xKcze8Ik'),
+        X_("Straight Leg Calf Raise", 2, '6-10', '7-9', "2 second hold at the bottom", '2SOQbnSJSbo'),
+        X_("Standing Chest Fly (Cable)", 3, '6-10', '7-9', "1 second hold in the stretched position", 'T7unVbaT7bM'),
+        X_("Abs Crunch (Cable)", 2, '6-10', '7-9', "Position: kneel down. 1 second hold in the stretched position", '_GUFTy1oBZY')] }] },
     { id: 'quads', n: 'Quads', days: [
-      { id: 'L1', n: 'Lower 1', ex: [] }, { id: 'U1', n: 'Upper 1', ex: [] }, { id: 'L2', n: 'Lower 2', ex: [] }, { id: 'U2', n: 'Upper 2', ex: [] }] },
+      { id: 'L1', n: 'Lower 1', ex: [
+        X_("Quad Dominant Leg Press", 3, '6-10', '7-9', "2 second hold in the stretched position. Or: Hack Squat", 'A218isnErfM'),
+        X_("Leg Extension", 3, '10-15', '10', "Brief hold at top", 'tRWzcZ5cnNc'),
+        X_("Sissy Squat", 3, '1+', '9-10', "As many good reps as you can. On hack squat or as in the video. 1 second hold in the stretched position", 'VUiFlZ2FsKA'),
+        X_("Straight Leg Calf Raise", 2, '6-10', '7-9', "2 second hold at the bottom", '2SOQbnSJSbo'),
+        X_("Abs Crunch (Cable)", 2, '6-10', '7-9', "Position: kneel down. 1 second hold in the stretched position", '_GUFTy1oBZY')] },
+      { id: 'U1', n: 'Upper 1', ex: [
+        X_("Seated Front Raise (Dumbbell)", 1, '10-15', '10', "Cable or dumbbell. Brief hold at the top. Or: Seated Front Raise (Cable)", 'hSE_NDKUr4E'),
+        X_("Seated Anterior Delt Press", 2, '6-10', '7-10', "1 second hold in the stretched position", '8muG4l-2qzw'),
+        X_("Standing Lateral Raise (Cable)", 2, '10-17', '8-10', "Wrist level & across body. 1 second hold in the stretched position", 'hLrFCb1fm3w'),
+        X_("Standing Overhead Tricep Extension (Cable)", 2, '10-15', '10', "Triceps lengthened. 1 second hold in the stretched position", 'jtLTcED38Dg'),
+        X_("Prone Rear Delt Fly (Dumbbell)", 1, '10-15', '10', "Brief hold at top", 'CI4YSJjkHiI'),
+        X_("Prone Rear Delt Row (Cable)", 2, '6-10', '7-10', "Cable or dumbbell. 1 second hold in the stretched position. Or: Prone Rear Delt Row (Dumbbell)", 'X9HZqdwLG2Y'),
+        X_("Standing Bicep Curl (Cable)", 2, '10-17', '10', "Biceps in lengthened position. 1 second hold in the stretched position", 'fV9BpknCjGM')] },
+      { id: 'L2', n: 'Lower 2', ex: [
+        X_("Glute Bridge (Barbell)", 1, '10-15', '10', "Brief hold at top", '6EhYj5eSngY'),
+        X_("Romanian Deadlift (Barbell)", 2, '6-10', '7-8', "2 second hold in the stretched position", 'zzy69jeonuQ'),
+        X_("Hip Dominant Leg Press", 3, '6-10', '7-9', "No pause", '2WzJbFY__lk'),
+        X_("Quad Dominant Split Squat", 1, '6-10', '7-9', "2 second hold in the stretched position", '2YhcpVkhrH4'),
+        X_("Seated Leg Curl", 2, '6-10', '8-10', "2 second hold in the stretched position. Or: Lying Hamstring Curl", '_tDFqltIZaA'),
+        X_("Seated Calf Raise", 2, '6-10', '8-10', "2-3 sec pause at the bottom & drive ankles forward as much as possible", 'wunwfcVol2I')] },
+      { id: 'U2', n: 'Upper 2', ex: [
+        X_("Bench Press (Dumbbell)", 2, '6-10', '7-10', "1 second hold in the stretched position", 'hm_TrCkhJgo'),
+        X_("Lat Dominant Row (Cable)", 2, '6-10', '7-10', "1 second hold in the stretched position", '0G3W83dFUeY'),
+        X_("Incline Bench Press (Dumbbell)", 2, '6-10', '7-10', "1 second hold in the stretched position", '6Oa_GPkz8QQ'),
+        X_("Neutral Grip Lat Pulldown", 2, '6-10', '7-10', "1 second hold in the stretched position", 'KgZqDuNx7rI'),
+        X_("Tricep Extension (Cable)", 2, '10-15', '10', "Position: on knees. 1 second hold in the stretched position", '38lXlNqTRbU'),
+        X_("Hammer Curl (Cable)", 2, '10-15', '10', "Position: facing away. 1 second hold in the stretched position", 'Bx4A5FYZfAU')] }] },
     { id: 'glutes', n: 'Glutes & Hamstrings', days: [
-      { id: 'L1', n: 'Lower 1', ex: [] }, { id: 'U1', n: 'Upper 1', ex: [] }, { id: 'L2', n: 'Lower 2', ex: [] }, { id: 'U2', n: 'Upper 2', ex: [] }] }
+      { id: 'L1', n: 'Lower 1', ex: [
+        X_("Glute Bridge (Barbell)", 2, '10-15', '10', "Brief hold at top", '6EhYj5eSngY'),
+        X_("Romanian Deadlift (Barbell)", 2, '6-10', '7-8', "2 second hold in the stretched position", 'zzy69jeonuQ'),
+        X_("Hip Dominant Leg Press", 3, '6-10', '7-9', "No pause", '2WzJbFY__lk'),
+        X_("Seated Leg Curl", 2, '6-10', '8-10', "2 second hold in the stretched position. Or: Lying Hamstring Curl", '_tDFqltIZaA'),
+        X_("Seated Calf Raise", 2, '6-10', '8-10', "2-3 sec pause at the bottom & drive ankles forward as much as possible", 'wunwfcVol2I'),
+        X_("Glute Medius Kickback (Cable)", 2, '10-15', '10', "2 second hold in the stretched position", 'wkkZfPrEU40')] },
+      { id: 'U1', n: 'Upper 1', ex: [
+        X_("Seated Front Raise (Dumbbell)", 1, '10-15', '10', "Cable or dumbbell. Brief hold at the top. Or: Seated Front Raise (Cable)", 'hSE_NDKUr4E'),
+        X_("Seated Anterior Delt Press", 2, '6-10', '7-10', "1 second hold in the stretched position", '8muG4l-2qzw'),
+        X_("Standing Lateral Raise (Cable)", 2, '10-17', '8-10', "Wrist level & across body. 1 second hold in the stretched position", 'hLrFCb1fm3w'),
+        X_("Standing Overhead Tricep Extension (Cable)", 2, '10-15', '10', "Triceps lengthened. 1 second hold in the stretched position", 'jtLTcED38Dg'),
+        X_("Prone Rear Delt Fly (Dumbbell)", 1, '10-15', '10', "Brief hold at top", 'CI4YSJjkHiI'),
+        X_("Prone Rear Delt Row (Cable)", 2, '6-10', '7-10', "Cable or dumbbell. 1 second hold in the stretched position. Or: Prone Rear Delt Row (Dumbbell)", 'X9HZqdwLG2Y'),
+        X_("Standing Bicep Curl (Cable)", 2, '10-17', '10', "Biceps in lengthened position. 1 second hold in the stretched position", 'fV9BpknCjGM')] },
+      { id: 'L2', n: 'Lower 2', ex: [
+        X_("Quad Dominant Leg Press", 3, '6-10', '7-9', "2 second hold in the stretched position. Or: Hack Squat", 'A218isnErfM'),
+        X_("Leg Extension", 3, '10-15', '10', "Brief hold at top", 'tRWzcZ5cnNc'),
+        X_("Sissy Squat", 3, '1+', '9-10', "As many good reps as you can. On hack squat or as in the video. 1 second hold in the stretched position", 'VUiFlZ2FsKA'),
+        X_("Straight Leg Calf Raise", 2, '6-10', '7-9', "2 second hold at the bottom", '2SOQbnSJSbo'),
+        X_("Abs Crunch (Cable)", 2, '6-10', '7-9', "Position: kneel down. 1 second hold in the stretched position", '_GUFTy1oBZY')] },
+      { id: 'U2', n: 'Upper 2', ex: [
+        X_("Bench Press (Dumbbell)", 2, '6-10', '7-10', "1 second hold in the stretched position", 'hm_TrCkhJgo'),
+        X_("Lat Dominant Row (Cable)", 2, '6-10', '7-10', "1 second hold in the stretched position", '0G3W83dFUeY'),
+        X_("Incline Bench Press (Dumbbell)", 2, '6-10', '7-10', "1 second hold in the stretched position", '6Oa_GPkz8QQ'),
+        X_("Neutral Grip Lat Pulldown", 2, '6-10', '7-10', "1 second hold in the stretched position", 'KgZqDuNx7rI'),
+        X_("Tricep Extension (Cable)", 2, '10-15', '10', "Position: on knees. 1 second hold in the stretched position", '38lXlNqTRbU'),
+        X_("Hammer Curl (Cable)", 2, '10-15', '10', "Position: facing away. 1 second hold in the stretched position", 'Bx4A5FYZfAU')] }] }
+
   ]
 };
 function today_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
 function program_() {
   const P = PropertiesService.getScriptProperties();
-  const meta = parseState_(P.getProperty('PROGRAM_META'));
+  const meta = parseState_(P.getProperty('PROGRAM2_META'));
   if (!meta) return DEFAULT_PROGRAM;
   return { name: meta.name, notes: meta.notes,
-    focuses: (meta.focuses || []).map(f => parseState_(P.getProperty('PROGRAM_F_' + f.id)) || { id: f.id, n: f.n, days: [] }) };
+    focuses: (meta.focuses || []).map(f => parseState_(P.getProperty('PROGRAM2_F_' + f.id)) || { id: f.id, n: f.n, days: [] }) };
 }
 const hasEx_ = f => f && (f.days || []).some(d => d.ex && d.ex.length);
 function focusOf_(prog, id) {
@@ -666,8 +749,8 @@ function adminSaveProgram_(req) {
     if (s.length > 8500) return { ok: false, error: 'program_too_big' };
     out.push([id, s]); meta.focuses.push({ id: id, n: clean.n });
   }
-  out.forEach(x => P.setProperty('PROGRAM_F_' + x[0], x[1]));
-  P.setProperty('PROGRAM_META', JSON.stringify(meta));
+  out.forEach(x => P.setProperty('PROGRAM2_F_' + x[0], x[1]));
+  P.setProperty('PROGRAM2_META', JSON.stringify(meta));
   logActivity_('', 'Coach', 'coach', '', 'Coach updated the training program');
   return { ok: true, program: program_() };
 }
