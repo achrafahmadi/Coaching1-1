@@ -561,7 +561,7 @@ function resetAll(){
   const ov=document.createElement('div');ov.className='ov';ov.onclick=e=>{if(e.target===ov)ov.remove()};
   ov.innerHTML=`<div class="sheet"><div class="grab"></div><h3>${tx('Reset everything?','تمسح كلشي؟')}</h3><p class="sub">${tx('Your plan, XP, streak and badges will be deleted.','البلان، XP، الستريك والبادجات غادي يتمسحو.')}</p><button class="btn2" style="width:100%;margin:0 0 8px;background:var(--red);color:#fff" id="yes">${tx('Yes, reset','إيه، مسح')}</button><button class="btn2" style="width:100%;margin:0" id="no">${tx('Cancel','لا، رجع')}</button></div>`;
   document.body.appendChild(ov);ov.querySelector('#no').onclick=()=>ov.remove();
-  ov.querySelector('#yes').onclick=()=>{const a=S.auth;S={...defaultState(),auth:a};push({type:'reset',date:today(),details:'Client reset their plan'});ov.remove();startWizard()};
+  ov.querySelector('#yes').onclick=()=>{const a=S.auth,cr=S.coachRev;S={...defaultState(),auth:a,coachRev:cr};push({type:'reset',date:today(),details:'Client reset their plan'});ov.remove();startWizard()};
 }
 
 /* =========================================================
@@ -622,10 +622,17 @@ async function flush(){
       const st={...S}; delete st.auth;
       const res=await api({action:'sync',phone:S.auth.phone,pin:S.auth.pin,state:st,summary:summary(),event:ev});
       if(!res.ok){ if(ev) syncQueue.unshift(ev); throw new Error(res.error); }
+      if(res.coachUpdate&&res.coachUpdate.profile){ applyCoachUpdate(res.coachUpdate); syncQueue.push(null); }
     }while(syncQueue.length);
     S.dirty=false; save(); syncState='ok';
   }catch(e){ syncState='off'; }
   flushing=false; updChip();
+}
+function applyCoachUpdate(u){
+  // Achraf changed this client's plan from the admin page: his version wins.
+  S.profile={...(S.profile||{}),...u.profile}; S.coachRev=u.coachRev; draft=null; save();
+  const L=dayLog(); if(!L.done.length) L.type=S.profile.days>0?'T':'R';
+  render(); setTimeout(()=>toast(tx('📋 Achraf updated your plan','📋 أشرف حدّث البلان ديالك')),300);
 }
 function updChip(){const el=document.getElementById('sync');if(el)el.innerHTML=syncChip()}
 window.addEventListener('online',()=>{if(S.dirty)flush()});
@@ -655,7 +662,7 @@ async function doLogin(){
   try{
     const res=await api({action:'login',phone,pin,name});
     loginBusy=false;
-    if(!res.ok){loginErr=res.error==='wrong_pin'?tx('Wrong PIN for this number.','الرمز غالط لهاد الرقم.'):tx('Something went wrong. Try again.','وقع مشكل. عاود جرب.');return loginView()}
+    if(!res.ok){loginErr=res.error==='wrong_pin'?tx('Wrong PIN for this number.','الرمز غالط لهاد الرقم.'):res.error==='locked'?tx('Too many wrong PINs. Try again in 15 minutes.','بزاف ديال المحاولات الغالطين. عاود من بعد 15 دقيقة.'):tx('Something went wrong. Try again.','وقع مشكل. عاود جرب.');return loginView()}
     const keepLang=LANG;
     if(res.state){S={...defaultState(),...res.state}}
     else if(!res.isNew){S={...defaultState()}}
@@ -838,7 +845,7 @@ function coachCard(){
 
 applyDir();
 render();
-if(S.dirty&&S.auth)flush();
+if(S.auth)flush(); // also picks up any plan changes made by the coach
 </script>
 </body>
 </html>

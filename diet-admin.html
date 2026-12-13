@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Diet Clients — Admin</title>
+<meta name="theme-color" content="#0D1B2A">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#0D1B2A; --navy2:#1F3550; --gold:#C9A84C; --gold-l:#F6EBCB; --bg:#F7F7FB; --card:#fff; --muted:#6B7488; --line:#E6E8EF;
+  --pro:#6366F1; --pro-l:#EEF0FF; --carb:#B76E00; --carb-l:#FFF5E1; --fat:#0A8A5F; --fat-l:#E3F8F0;
+  --ok:#15803D; --ok-l:#E3F6EA; --warn:#B45309; --warn-l:#FEF3C7; --red:#DC2626; --red-l:#FDECEC;
+  --r:16px; --shadow:0 4px 18px rgba(13,27,42,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--navy);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+a{color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 20px 60px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.brand{font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--gold)}
+h1{font-size:24px;margin:2px 0 0;font-weight:800}
+h2{font-size:16px;margin:0 0 12px;font-weight:800}
+.sp{flex:1}
+.btn{background:var(--navy);color:#fff;border-radius:12px;padding:10px 16px;font-weight:700;display:inline-flex;align-items:center;gap:6px;text-decoration:none;white-space:nowrap}
+.btn.gold{background:var(--gold);color:var(--navy)}
+.btn.ghost{background:#fff;color:var(--navy);box-shadow:inset 0 0 0 1px var(--line)}
+.btn.wa{background:#25D366;color:#fff}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.5;cursor:default}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:18px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+
+/* stat tiles */
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.tile{background:#fff;border-radius:var(--r);box-shadow:var(--shadow);padding:14px 16px;text-align:left;border:2px solid transparent}
+.tile b{display:block;font-size:26px;font-weight:800;line-height:1.1}
+.tile span{color:var(--muted);font-weight:600;font-size:12px}
+.tile.on{border-color:var(--gold)}
+
+/* list */
+.bar{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.fld{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:none;min-width:0}
+.fld:focus{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-l)}
+.search{flex:1;min-width:200px}
+table{width:100%;border-collapse:collapse}
+.list th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+.list th.num,.list td.num{text-align:right}
+.list td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.list tr.row{cursor:pointer}
+.list tr.row:hover td{background:#FAFAFD}
+.list tr:last-child td{border-bottom:0}
+.nm{font-weight:700}
+.ph{color:var(--muted);font-size:12px}
+.tag{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;margin:2px 4px 2px 0;white-space:nowrap}
+.tag.red{background:var(--red-l);color:var(--red)}
+.tag.warn{background:var(--warn-l);color:var(--warn)}
+.tag.ok{background:var(--ok-l);color:var(--ok)}
+.tag.grey{background:#EEF0F4;color:var(--muted)}
+.goal{font-weight:700}
+.delta.up{color:var(--warn)} .delta.down{color:var(--pro)}
+.empty{text-align:center;padding:40px 10px;color:var(--muted)}
+
+/* detail */
+.back{font-weight:700;color:var(--muted);display:inline-flex;gap:6px;align-items:center;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:16px}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kpi{background:var(--bg);border-radius:12px;padding:10px 12px}
+.kpi b{display:block;font-size:18px;font-weight:800}
+.kpi span{font-size:11px;color:var(--muted);font-weight:600}
+.mac3{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.mac3 div{border-radius:12px;padding:10px;text-align:center}
+.mac3 b{display:block;font-size:17px;font-weight:800}
+.mac3 span{font-size:11px;font-weight:700}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
+.form .full{grid-column:1/-1}
+.form .fld{color:var(--navy);font-weight:600}
+textarea.fld{min-height:110px;resize:vertical;width:100%}
+.feed{max-height:420px;overflow:auto}
+.ev{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.ev:last-child{border-bottom:0}
+.ev .ic{width:28px;height:28px;border-radius:8px;background:var(--bg);display:grid;place-items:center;flex:none}
+.ev .t{font-weight:600}
+.strip{display:grid;grid-template-columns:repeat(35,1fr);gap:3px;margin-top:8px}
+.strip i{aspect-ratio:1;border-radius:3px;background:#EEF0F4;display:block}
+.legend{display:flex;gap:10px;align-items:center;margin-top:8px;font-size:11px;color:var(--muted)}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:4px;vertical-align:-1px}
+.chart{position:relative}
+.tip{position:absolute;pointer-events:none;background:var(--navy);color:#fff;border-radius:8px;padding:6px 9px;font-size:12px;font-weight:700;white-space:nowrap;transform:translate(-50%,-120%);display:none}
+.wt{width:100%;font-size:13px;margin-top:10px}
+.wt td{padding:5px 0;border-bottom:1px solid var(--line)}
+.wt td:last-child{text-align:right;font-weight:700}
+
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(13,27,42,.45);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:20}
+.modal{background:#fff;border-radius:20px;max-width:620px;width:100%;padding:22px}
+.check{display:flex;gap:8px;align-items:center;font-weight:700;margin:14px 0 6px;cursor:pointer}
+.err{color:var(--red);font-weight:700;margin-top:10px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;z-index:30;box-shadow:var(--shadow)}
+
+/* login */
+.login{max-width:360px;margin:12vh auto;text-align:center}
+.login .fld{width:100%;margin:14px 0 10px;text-align:center}
+.login .btn{width:100%;justify-content:center}
+
+@media (max-width:860px){
+  .grid{grid-template-columns:1fr}
+  .tiles{grid-template-columns:repeat(2,1fr)}
+  .list .hide-m{display:none}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* =========================================================
+   CONFIG — must be the same Web app URL as in diet.html
+========================================================= */
+const API_URL = 'https://script.google.com/macros/s/AKfycbyvGrlGJZoQi6-0fZWcANBDdyMsL34HZnAjQHLBvh7viRHk5Q29FM7MI1nqockIo3xE/exec';
+const APP_URL = 'https://achrafahmadi.com/diet';
+
+// Same coaching formula as diet.html (keep in sync if it changes there).
+const SET = {pro:2.2, fat:0.7, bulkCarbs:{Low:500,Moderate:450,High:400}, cutDef:500, restCarb:.15, hiCarb:.30, hiFat:.30};
+const ACT = {Sedentary:1.2, Light:1.375, Moderate:1.55, 'Very active':1.725, Athlete:1.9};
+const OPTS = {
+  goal:['Cut','Bulk','Maintenance','Recomp'], sex:['Male','Female'], bf:['Low','Moderate','High'],
+  activity:['Sedentary','Light','Moderate','Very active','Athlete'], days:[0,1,2,3,4,5,6,7]
+};
+const MEALS = {T:7, H:7, R:5};
+
+function targets(p){
+  const bmr=Math.round(10*p.weight+6.25*p.height-5*p.age+(p.sex==='Male'?5:-161));
+  const tdee=Math.round(bmr*ACT[p.activity]);
+  const pro=Math.round(SET.pro*p.weight), fat=Math.round(SET.fat*p.weight);
+  let carb;
+  if(p.goal==='Bulk') carb=SET.bulkCarbs[p.bf];
+  else carb=Math.max(0,Math.round((tdee-(p.goal==='Cut'?SET.cutDef:0)-pro*4-fat*9)/4));
+  carb=Math.max(0,carb+(p.carbAdj||0));
+  const mk=(P,C,F)=>({P,C,F,kcal:P*4+C*4+F*9});
+  return {bmr,tdee,T:mk(pro,carb,fat),R:mk(pro,Math.round(carb*(1-SET.restCarb)),fat)};
+}
+function summaryOf(p){
+  const t=targets(p);
+  return {goal:p.goal,sex:p.sex,age:p.age,height:p.height,days:p.days,activity:p.activity,bf:p.bf,carbAdj:p.carbAdj||0,
+    tdee:t.tdee,kcal:t.T.kcal,P:t.T.P,C:t.T.C,F:t.T.F,restKcal:t.R.kcal};
+}
+
+/* =========================================================
+   STATE + API
+========================================================= */
+let PW = sessionStorage.getItem('aac-admin-pw') || '';
+let clients = null, cur = null, filter = 'all', q = '', sortBy = 'lastActive', sortDir = -1, busy = false;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf = n => (n===''||n==null||isNaN(n)) ? '—' : Number(n).toLocaleString('en-US');
+const DAY = 864e5;
+
+async function api(action, extra){
+  const r = await fetch(API_URL, {method:'POST', body: JSON.stringify({action, password: PW, ...(extra||{})})});
+  const res = await r.json();
+  if(!res.ok && (res.error==='wrong_password' || res.error==='locked' || res.error==='admin_not_set')){
+    PW=''; sessionStorage.removeItem('aac-admin-pw'); loginErr = errText(res.error); loginView();
+    throw new Error(res.error);
+  }
+  return res;
+}
+function errText(e){
+  return ({wrong_password:'Wrong password.', locked:'Too many wrong tries. Locked for 30 minutes.',
+    admin_not_set:'Admin password is not set yet. Add ADMIN_PASSWORD in Apps Script → Project Settings → Script Properties.',
+    exists:'A client with this number already exists.', bad_phone:'Enter a valid phone number.', bad_pin:'PIN must be 4 digits.',
+    bad_name:'Enter the client\'s name.', not_found:'Client not found.', unknown_action:'The Apps Script is not updated yet — paste the new diet-app.gs and deploy a new version.'})[e] || ('Error: '+e);
+}
+function toast(msg){
+  const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t);
+  setTimeout(()=>t.remove(),2600);
+}
+
+/* =========================================================
+   LOGIN
+========================================================= */
+let loginErr='';
+function loginView(){
+  document.getElementById('root').innerHTML=`<div class="login card">
+    <div class="brand">ACHRAF AHMADI COACHING</div><h1>Diet clients</h1>
+    <p class="muted">Admin access</p>
+    <input id="pw" class="fld" type="password" placeholder="Admin password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+    <button class="btn" id="lb" onclick="doLogin()">Sign in</button>
+    ${loginErr?`<div class="err">${esc(loginErr)}</div>`:''}</div>`;
+  setTimeout(()=>{const e=document.getElementById('pw');e&&e.focus()},0);
+}
+async function doLogin(){
+  const v=document.getElementById('pw').value; if(!v) return;
+  document.getElementById('lb').disabled=true;
+  PW=v;
+  try{
+    const res=await api('adminLogin');
+    if(!res.ok){loginErr=errText(res.error);PW='';return loginView()}
+    sessionStorage.setItem('aac-admin-pw',PW); loginErr=''; route();
+  }catch(e){ if(PW){loginErr='No connection. Check your internet.';PW='';loginView()} }
+}
+function signOut(){PW='';sessionStorage.removeItem('aac-admin-pw');clients=null;cur=null;location.hash='';loginView()}
+
+/* =========================================================
+   FLAGS — who needs attention
+========================================================= */
+const daysSince = iso => iso ? Math.floor((Date.now()-new Date(String(iso).length===10?iso+'T12:00:00':iso))/DAY) : null;
+function ago(iso){
+  const d=daysSince(iso); if(d===null) return 'never';
+  if(d<=0){const h=Math.floor((Date.now()-new Date(iso))/36e5);return h<1?'just now':h+'h ago'}
+  return d===1?'yesterday':d+' days ago';
+}
+function flags(c){
+  const f=[];
+  if(!c.lastActive){ f.push(['red','Never opened']); return f; }
+  const ia=daysSince(c.lastActive);
+  if(ia>=7) f.push(['red','Inactive '+ia+'d']); else if(ia>=3) f.push(['warn','Inactive '+ia+'d']);
+  if(!c.hasPlan) f.push(['warn','No plan yet']);
+  const w=daysSince(c.lastWeigh);
+  if(c.hasPlan && (w===null||w>=7)) f.push(['warn',w===null?'No weigh-in':'No weigh-in '+w+'d']);
+  if(/^(Too|Drifting)/.test(c.advice||'')) f.push(['warn','Off track']);
+  return f;
+}
+const needsAttention = c => flags(c).length>0;
+const activeWeek = c => c.lastActive && daysSince(c.lastActive)<7;
+
+/* =========================================================
+   LIST VIEW
+========================================================= */
+async function loadList(){
+  busy=true; if(!clients) listView();
+  try{ const res=await api('adminList'); if(res.ok){clients=res.clients} else toast(errText(res.error)); }
+  catch(e){ if(PW) toast('No connection.'); }
+  busy=false; if(!location.hash.startsWith('#c=')) listView();
+}
+function listView(){
+  const all=clients||[];
+  const counts={all:all.length, active:all.filter(activeWeek).length, attention:all.filter(needsAttention).length, never:all.filter(c=>!c.lastActive).length};
+  const fl={all:()=>true, active:activeWeek, attention:needsAttention, never:c=>!c.lastActive}[filter];
+  const qq=q.trim().toLowerCase();
+  let rows=all.filter(fl).filter(c=>!qq||c.name.toLowerCase().includes(qq)||c.phone.includes(qq.replace(/\D/g,'')||'§'));
+  const key={name:c=>c.name.toLowerCase(),lastActive:c=>c.lastActive||'',goal:c=>c.goal,latestWeight:c=>+c.latestWeight||0,
+    change:c=>(+c.latestWeight||0)-(+c.startWeight||0),streak:c=>+c.streak||0,joined:c=>c.joined||''}[sortBy];
+  rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*sortDir});
+  const th=(k,l,cls='')=>`<th class="${cls}" onclick="setSort('${k}')">${l}${sortBy===k?(sortDir>0?' ↑':' ↓'):''}</th>`;
+  const tile=(k,l)=>`<button class="tile ${filter===k?'on':''}" onclick="filter='${k}';listView()"><b>${clients?counts[k]:'…'}</b><span>${l}</span></button>`;
+  document.getElementById('root').innerHTML=`<div class="wrap">
+    <div class="top"><div><div class="brand">ACHRAF AHMADI COACHING</div><h1>Diet clients</h1></div><div class="sp"></div>
+      <button class="btn ghost sm" onclick="loadList()">${busy?'Loading…':'↻ Refresh'}</button>
+      <button class="btn gold" onclick="addView()">＋ Add client</button>
+      <button class="btn ghost sm" onclick="signOut()">Sign out</button></div>
+    <div class="tiles">${tile('all','All clients')}${tile('active','Active this week')}${tile('attention','Need attention')}${tile('never','Never opened the app')}</div>
+    <div class="bar"><input class="fld search" placeholder="Search name or phone…" value="${esc(q)}" oninput="q=this.value;listView();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)"></div>
+    <div class="card" style="padding:4px 6px;overflow-x:auto">
+    ${!clients?`<div class="empty">Loading clients…</div>`:!rows.length?`<div class="empty">${all.length?'No clients match.':'No clients yet. Click “Add client” to create the first one.'}</div>`:
+    `<table class="list"><thead><tr>${th('name','Client')}${th('goal','Goal','hide-m')}${th('latestWeight','Weight','num')}${th('change','Change','num hide-m')}${th('streak','Streak','num hide-m')}${th('lastActive','Last active')}<th>Status</th></tr></thead><tbody>
+    ${rows.map(c=>{
+      const ch=(c.latestWeight&&c.startWeight)?+(c.latestWeight-c.startWeight).toFixed(1):null;
+      const f=flags(c);
+      return `<tr class="row" onclick="openClient('${c.phone}')">
+        <td><div class="nm">${esc(c.name)||'—'}</div><div class="ph">+${esc(c.phone)}</div></td>
+        <td class="hide-m"><span class="goal">${esc(c.goal)||'—'}</span>${c.kcal?`<div class="ph">${nf(c.kcal)} kcal</div>`:''}</td>
+        <td class="num">${c.latestWeight?nf(c.latestWeight)+' kg':'—'}</td>
+        <td class="num hide-m">${ch===null?'—':`<span class="delta ${ch>0?'up':ch<0?'down':''}">${ch>0?'+':''}${ch} kg</span>`}</td>
+        <td class="num hide-m">${c.streak?'🔥 '+c.streak:'—'}</td>
+        <td>${ago(c.lastActive)}</td>
+        <td>${f.length?f.map(([k,l])=>`<span class="tag ${k}">${l}</span>`).join(''):'<span class="tag ok">✓ On track</span>'}</td></tr>`}).join('')}
+    </tbody></table>`}</div></div>`;
+}
+function setSort(k){ if(sortBy===k) sortDir*=-1; else {sortBy=k; sortDir=(k==='name'||k==='goal')?1:-1} listView(); }
+
+/* =========================================================
+   CLIENT DETAIL
+========================================================= */
+function openClient(phone){ location.hash='c='+phone; }
+async function loadClient(phone){
+  cur={phone,loading:true}; clientView();
+  try{
+    const res=await api('adminClient',{phone});
+    if(!res.ok){toast(errText(res.error));location.hash='';return}
+    cur=res.client; edit=cur.profile?{...cur.profile}:defaultProfile(cur); clientView();
+  }catch(e){ if(PW) toast('No connection.'); }
+}
+let edit=null;
+function defaultProfile(c){
+  return {goal:c.goal||'Cut',sex:c.sex||'Male',age:+c.age||30,weight:+c.latestWeight||80,height:+c.height||175,
+    bf:c.bf||'Moderate',activity:c.activity||'Moderate',days:c.days===''||c.days==null?4:+c.days,carbAdj:+c.carbAdj||0};
+}
+function profileForm(p, prefix){
+  const sel=(k,l)=>`<label>${l}<select class="fld" onchange="${prefix}.${k}=${k==='days'?'+this.value':'this.value'};refreshMacros()">${OPTS[k].map(o=>`<option ${String(p[k])===String(o)?'selected':''}>${o}</option>`).join('')}</select></label>`;
+  const num=(k,l,step)=>`<label>${l}<input class="fld" type="number" step="${step||1}" value="${p[k]}" oninput="${prefix}.${k}=+this.value;refreshMacros()"></label>`;
+  return `<div class="form">${sel('goal','Goal')}${sel('sex','Sex')}${num('age','Age')}${num('height','Height (cm)')}${num('weight','Weight (kg)',0.1)}${sel('bf','Body fat')}${sel('activity','Activity')}${sel('days','Training days / week')}
+    <label class="full">Carb adjustment (g per day, steps of 25)<input class="fld" type="number" step="25" value="${p.carbAdj||0}" oninput="${prefix}.carbAdj=+this.value;refreshMacros()"></label></div>
+    <div id="macros">${macrosHtml(p)}</div>`;
+}
+function macrosHtml(p){
+  if(!p.weight||!p.height||!p.age) return '';
+  const t=targets(p);
+  return `<div class="mac3">
+    <div style="background:var(--bg)"><b>${nf(t.T.kcal)}</b><span class="muted">kcal training</span></div>
+    <div style="background:var(--pro-l);color:var(--pro)"><b>${t.T.P}g</b><span>Protein</span></div>
+    <div style="background:var(--carb-l);color:var(--carb)"><b>${t.T.C}g</b><span>Carbs</span></div>
+    <div style="background:var(--fat-l);color:var(--fat)"><b>${t.T.F}g</b><span>Fat</span></div></div>
+    <div class="small muted" style="margin-top:8px">Maintenance ${nf(t.tdee)} kcal · Rest days ${nf(t.R.kcal)} kcal (${t.R.C}g carbs)</div>`;
+}
+function refreshMacros(){ const el=document.getElementById('macros'); if(el) el.innerHTML=macrosHtml(window._form==='add'?addDraft.profile:edit); }
+
+function clientView(){
+  window._form='edit';
+  const c=cur, R=document.getElementById('root');
+  if(c.loading){R.innerHTML=`<div class="wrap"><button class="back" onclick="location.hash=''">← All clients</button><div class="card empty">Loading…</div></div>`;return}
+  const f=flags(c);
+  const ch=(c.latestWeight&&c.startWeight)?+(c.latestWeight-c.startWeight).toFixed(1):null;
+  R.innerHTML=`<div class="wrap">
+    <button class="back" onclick="location.hash=''">← All clients</button>
+    <div class="top"><div><h1>${esc(c.name)}</h1><div class="muted">+${esc(c.phone)} · joined ${c.joined?new Date(c.joined).toLocaleDateString('en-GB'):'—'}${c.addedBy==='Coach'?' · added by you':''} · last active ${ago(c.lastActive)}</div>
+      <div style="margin-top:6px">${f.length?f.map(([k,l])=>`<span class="tag ${k}">${l}</span>`).join(''):'<span class="tag ok">✓ On track</span>'}</div></div>
+      <div class="sp"></div>
+      <a class="btn wa" href="https://wa.me/${c.phone}" target="_blank" rel="noopener">💬 WhatsApp</a></div>
+    <div class="grid">
+      <div class="col">
+        <div class="card"><div class="kpis">
+          <div class="kpi"><b>${c.latestWeight?nf(c.latestWeight)+' kg':'—'}</b><span>Latest weight</span></div>
+          <div class="kpi"><b>${ch===null?'—':(ch>0?'+':'')+ch+' kg'}</b><span>Since start (${c.startWeight?nf(c.startWeight)+' kg':'—'})</span></div>
+          <div class="kpi"><b>${c.weeklyChange===''||c.weeklyChange==null?'—':(c.weeklyChange>0?'+':'')+c.weeklyChange+' kg'}</b><span>Last week vs week before</span></div>
+          <div class="kpi"><b>${c.streak?'🔥 '+c.streak:'0'}</b><span>Day streak · ${nf(c.perfectDays||0)} perfect days</span></div></div>
+          ${c.advice?`<div class="small" style="margin-top:10px"><b>App advice:</b> ${esc(c.advice)}</div>`:''}</div>
+        <div class="card"><h2>Weight</h2>${weightChart(c.weights)}</div>
+        <div class="card"><h2>Meals logged — last 35 days</h2>${logStrip(c.log)}</div>
+        <div class="card"><h2>Activity</h2><div class="feed">${(c.activity||[]).length?c.activity.map(evHtml).join(''):'<div class="muted">No activity yet.</div>'}</div></div>
+      </div>
+      <div class="col">
+        <div class="card"><h2>Plan ${c.hasPlan?'':'<span class="tag warn">client has no plan yet</span>'}</h2>
+          ${profileForm(edit,'edit')}
+          <button class="btn" style="margin-top:14px;width:100%;justify-content:center" id="savePlan" onclick="savePlan()">Save plan</button>
+          <div class="small muted" style="margin-top:8px">The client's app switches to this plan the next time they open it.</div></div>
+        <div class="card"><h2>Coach notes</h2><textarea class="fld" id="notes" placeholder="Only you see these. Bloodwork, injuries, check-in notes…">${esc(c.notes)}</textarea>
+          <button class="btn ghost sm" style="margin-top:8px" onclick="saveNotes()">Save notes</button></div>
+        <div class="card"><h2>Login</h2>
+          <div class="small muted" style="margin-bottom:8px">The client signs in at ${APP_URL.replace('https://','')} with their WhatsApp number and a 4-digit PIN. Set a new PIN if they forgot it.</div>
+          <div style="display:flex;gap:8px"><input class="fld" id="newpin" inputmode="numeric" maxlength="4" placeholder="New PIN" style="width:120px">
+            <button class="btn ghost sm" onclick="newPin()">🎲</button>
+            <button class="btn sm" onclick="savePin()">Set PIN</button></div>
+          <div id="pinmsg"></div></div>
+      </div>
+    </div></div>`;
+}
+const EV_IC={signup:'👋',profile:'📋',weight:'⚖️',meal:'🍽️',coach:'🧑‍🏫',reset:'♻️',badge:'🏅',level:'⭐',shop:'🛒',upsell:'💬'};
+function evHtml(e){
+  const t=e.ts?new Date(e.ts):null;
+  return `<div class="ev"><div class="ic">${EV_IC[e.type]||'•'}</div><div><div class="t">${esc(e.details||e.type)}</div>
+    <div class="small muted">${esc(e.type)}${e.kcal?' · '+nf(e.kcal)+' kcal':''} · ${t?t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):''}</div></div></div>`;
+}
+
+function weightChart(ws){
+  if(!ws||!ws.length) return '<div class="muted">No weigh-ins yet.</div>';
+  const W=560,H=200,pl=40,pr=14,pt=14,pb=26;
+  const t=ws.map(([d])=>new Date(d+'T12:00:00').getTime()), v=ws.map(x=>+x[1]);
+  const t0=t[0], t1=Math.max(t[t.length-1], t0+DAY);
+  let mn=Math.min(...v), mx=Math.max(...v); const pad=Math.max(.5,(mx-mn)*.15); mn-=pad; mx+=pad;
+  const X=x=>pl+(x-t0)/(t1-t0)*(W-pl-pr), Y=y=>pt+(mx-y)/(mx-mn)*(H-pt-pb);
+  const ticks=[0,1,2,3].map(i=>mn+(mx-mn)*i/3);
+  const pts=ws.map((_,i)=>[X(t[i]),Y(v[i])]);
+  const line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join('');
+  const fmt=ms=>new Date(ms).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  window._wpts={pts,ws,W};
+  const recent=ws.slice(-6).reverse();
+  return `<div class="chart" onmousemove="wHover(event)" onmouseleave="wHover(null)">
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Weight from ${v[0]} kg to ${v[v.length-1]} kg over ${ws.length} weigh-ins">
+      ${ticks.map(y=>`<line x1="${pl}" x2="${W-pr}" y1="${Y(y)}" y2="${Y(y)}" stroke="#EEF0F4"/><text x="${pl-6}" y="${Y(y)+4}" text-anchor="end" font-size="11" fill="#6B7488">${y.toFixed(1)}</text>`).join('')}
+      <text x="${pl}" y="${H-6}" font-size="11" fill="#6B7488">${fmt(t0)}</text>
+      <text x="${W-pr}" y="${H-6}" font-size="11" fill="#6B7488" text-anchor="end">${fmt(t[t.length-1])}</text>
+      <path d="${line}" fill="none" stroke="#0D1B2A" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${ws.length<=40?pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#0D1B2A" stroke="#fff" stroke-width="2"/>`).join(''):''}
+      <line id="wx" y1="${pt}" y2="${H-pb}" stroke="#C9A84C" stroke-width="1" style="display:none"/>
+      <circle id="wd" r="5" fill="#C9A84C" stroke="#fff" stroke-width="2" style="display:none"/>
+    </svg><div class="tip" id="wtip"></div></div>
+    <table class="wt">${recent.map(([d,k])=>`<tr><td>${new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}</td><td>${k} kg</td></tr>`).join('')}</table>`;
+}
+function wHover(e){
+  const tip=document.getElementById('wtip'), x=document.getElementById('wx'), d=document.getElementById('wd'); if(!tip) return;
+  if(!e){tip.style.display=x.style.display=d.style.display='none';return}
+  const svg=e.currentTarget.querySelector('svg'), r=svg.getBoundingClientRect(), {pts,ws,W}=window._wpts;
+  const mx=(e.clientX-r.left)/r.width*W;
+  let i=0; pts.forEach((p,j)=>{if(Math.abs(p[0]-mx)<Math.abs(pts[i][0]-mx))i=j});
+  const [px,py]=pts[i];
+  x.setAttribute('x1',px);x.setAttribute('x2',px);d.setAttribute('cx',px);d.setAttribute('cy',py);
+  x.style.display=d.style.display='';
+  tip.style.display='block'; tip.style.left=(px/W*r.width)+'px'; tip.style.top=(py/W*r.width)+'px';
+  tip.textContent=new Date(ws[i][0]+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' · '+ws[i][1]+' kg';
+}
+
+function logStrip(log){
+  const by={}; (log||[]).forEach(l=>by[l.date]=l);
+  const days=[]; for(let i=34;i>=0;i--){const d=new Date(Date.now()-i*DAY);days.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))}
+  const col=r=>r>=1?'#9A7B23':r>=.5?'#C9A84C':r>0?'#E8D49A':'#EEF0F4';
+  let full=0,some=0;
+  const cells=days.map(d=>{const l=by[d]; const n=l?l.done:0, tot=l?(MEALS[l.type]||7):7, r=n/tot; if(r>=1)full++; else if(n)some++;
+    return `<i style="background:${col(r)}" title="${d}: ${n}/${tot} meals${l?' ('+({T:'training',H:'high-carb',R:'rest'}[l.type]||l.type)+' day)':''}"></i>`}).join('');
+  return `<div class="small muted">${full} complete days · ${some} partial days</div><div class="strip">${cells}</div>
+    <div class="legend"><span><i style="background:#EEF0F4"></i>none</span><span><i style="background:#E8D49A"></i>some</span><span><i style="background:#C9A84C"></i>half+</span><span><i style="background:#9A7B23"></i>all meals</span><span class="sp"></span><span>${days[0].slice(5)} → today</span></div>`;
+}
+
+async function savePlan(){
+  const b=document.getElementById('savePlan'); b.disabled=true; b.textContent='Saving…';
+  try{
+    const res=await api('adminUpdate',{phone:cur.phone,profile:edit,summary:summaryOf(edit)});
+    if(res.ok){toast('Plan saved ✓');clients=null;loadClient(cur.phone)} else {toast(errText(res.error));b.disabled=false;b.textContent='Save plan'}
+  }catch(e){b.disabled=false;b.textContent='Save plan'}
+}
+async function saveNotes(){
+  const notes=document.getElementById('notes').value;
+  try{const res=await api('adminUpdate',{phone:cur.phone,notes}); if(res.ok){cur.notes=notes;toast('Notes saved ✓')} else toast(errText(res.error))}catch(e){}
+}
+const randPin=()=>String(Math.floor(Math.random()*10000)).padStart(4,'0');
+function newPin(){document.getElementById('newpin').value=randPin()}
+async function savePin(){
+  const pin=document.getElementById('newpin').value.trim();
+  if(!/^\d{4}$/.test(pin)){toast('PIN must be 4 digits');return}
+  try{
+    const res=await api('adminUpdate',{phone:cur.phone,pin});
+    if(!res.ok){toast(errText(res.error));return}
+    document.getElementById('pinmsg').innerHTML=`<div class="small" style="margin:10px 0 8px">PIN changed. Send it to the client:</div>
+      <a class="btn wa sm" target="_blank" rel="noopener" href="${waInvite(cur.phone,cur.name,pin)}">💬 Send login on WhatsApp</a>`;
+  }catch(e){}
+}
+function waInvite(phone,name,pin){
+  const first=String(name||'').split(' ')[0];
+  const msg=`السلام ${first} 👋\nالبلان ديال الدايت ديالك واجد 🍽️\n\nدخل من هنا: ${APP_URL}\nالرقم: +${phone}\nالرمز السري: ${pin}\n\n— أشرف`;
+  return 'https://wa.me/'+phone+'?text='+encodeURIComponent(msg);
+}
+
+/* =========================================================
+   ADD CLIENT
+========================================================= */
+let addDraft=null;
+function addView(){
+  addDraft={name:'',phone:'',pin:randPin(),notes:'',withPlan:true,profile:{goal:'Cut',sex:'Male',age:30,weight:80,height:175,bf:'Moderate',activity:'Moderate',days:4,carbAdj:0}};
+  addRender();
+}
+function addRender(err){
+  window._form='add';
+  document.querySelector('.ov')?.remove();
+  const a=addDraft, ov=document.createElement('div'); ov.className='ov';
+  ov.onclick=e=>{if(e.target===ov)closeAdd()};
+  ov.innerHTML=`<div class="modal"><div class="top" style="margin-bottom:10px"><h1 style="font-size:20px">Add a client</h1><div class="sp"></div><button class="btn ghost sm" onclick="closeAdd()">✕</button></div>
+    <div class="form">
+      <label class="full">Name<input class="fld" value="${esc(a.name)}" oninput="addDraft.name=this.value" placeholder="e.g. Yassine Benali"></label>
+      <label>WhatsApp number<input class="fld" value="${esc(a.phone)}" inputmode="tel" oninput="addDraft.phone=this.value" placeholder="+212 6XX XX XX XX"></label>
+      <label>4-digit PIN<div style="display:flex;gap:6px"><input class="fld" style="flex:1" value="${esc(a.pin)}" inputmode="numeric" maxlength="4" oninput="addDraft.pin=this.value"><button class="btn ghost sm" onclick="addDraft.pin=randPin();addRender()">🎲</button></div></label>
+    </div>
+    <label class="check"><input type="checkbox" ${a.withPlan?'checked':''} onchange="addDraft.withPlan=this.checked;addRender()"> Set their plan now (otherwise the client fills it in the app)</label>
+    ${a.withPlan?profileForm(a.profile,'addDraft.profile'):''}
+    <label class="form" style="margin-top:12px;display:block"><span class="small muted" style="font-weight:700">Coach notes (optional)</span><textarea class="fld" style="min-height:70px" oninput="addDraft.notes=this.value">${esc(a.notes)}</textarea></label>
+    ${err?`<div class="err">${esc(err)}</div>`:''}
+    <button class="btn gold" id="addBtn" style="margin-top:14px;width:100%;justify-content:center" onclick="createClient()">Create client</button></div>`;
+  document.body.appendChild(ov);
+}
+function closeAdd(){document.querySelector('.ov')?.remove();addDraft=null;window._form='edit'}
+async function createClient(){
+  const a=addDraft, phone=a.phone.replace(/\D/g,'');
+  if(a.name.trim().length<2) return addRender('Enter the client\'s name.');
+  if(phone.replace(/^0+/,'').length<9) return addRender('Enter a valid WhatsApp number.');
+  if(!/^\d{4}$/.test(a.pin)) return addRender('PIN must be 4 digits.');
+  const b=document.getElementById('addBtn'); b.disabled=true; b.textContent='Creating…';
+  try{
+    const body={name:a.name.trim(),phone,pin:a.pin,notes:a.notes};
+    if(a.withPlan){body.profile=a.profile;body.summary=summaryOf(a.profile)}
+    const res=await api('adminCreate',body);
+    if(!res.ok) return addRender(errText(res.error));
+    const norm=normPhone(phone);
+    document.querySelector('.ov .modal').innerHTML=`<div style="text-align:center;padding:10px 0">
+      <div style="font-size:40px">✅</div><h1 style="font-size:20px">${esc(a.name)} is added</h1>
+      <p class="muted">Send them their login. They open ${APP_URL.replace('https://','')}, enter +${norm} and PIN <b>${esc(a.pin)}</b>${a.withPlan?', and their plan is already there':''}.</p>
+      <a class="btn wa" target="_blank" rel="noopener" href="${waInvite(norm,a.name,a.pin)}">💬 Send login on WhatsApp</a>
+      <div style="margin-top:12px"><button class="btn ghost sm" onclick="closeAdd();openClient('${norm}')">Open client</button>
+      <button class="btn ghost sm" onclick="closeAdd()">Done</button></div></div>`;
+    clients=null; if(!location.hash) loadList();
+  }catch(e){ if(PW) addRender('No connection. Check your internet.'); }
+}
+// Same rule as the Apps Script: Moroccan numbers without country code get 212.
+function normPhone(p){const d=String(p).replace(/\D/g,'').replace(/^0+/,'');return d.length===9&&/^[567]/.test(d)?'212'+d:d}
+
+/* =========================================================
+   ROUTING
+========================================================= */
+function route(){
+  if(!PW) return loginView();
+  const m=location.hash.match(/^#c=(\d+)/);
+  if(m) loadClient(m[1]);
+  else { cur=null; clients?listView():null; loadList(); }
+}
+window.addEventListener('hashchange',route);
+route();
+</script>
+</body>
+</html>
