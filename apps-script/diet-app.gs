@@ -400,12 +400,12 @@ function adminClient_(req) {
   return { ok: true, client: client };
 }
 
-const PROFILE_KEYS = ['goal', 'sex', 'age', 'weight', 'height', 'bf', 'activity', 'days', 'carbAdj'];
+const PROFILE_KEYS = ['goal', 'sex', 'age', 'weight', 'height', 'bf', 'activity', 'days', 'carbAdj', 'peri'];
 function cleanProfile_(p) {
   if (!p) return null;
   const o = {};
   PROFILE_KEYS.forEach(k => { if (p[k] !== undefined && p[k] !== null && p[k] !== '') o[k] = p[k]; });
-  ['age', 'weight', 'height', 'days', 'carbAdj'].forEach(k => { if (o[k] !== undefined) o[k] = Number(o[k]); });
+  ['age', 'weight', 'height', 'days', 'carbAdj', 'peri'].forEach(k => { if (o[k] !== undefined) o[k] = Number(o[k]); });
   return o;
 }
 // Food choices: { T|H|R: { mealIndex: { P|C|F: food name } } }

@@ -341,6 +341,7 @@ function profileForm(p, prefix){
   const sel=(k,l)=>`<label>${l}<select class="fld" onchange="${prefix}.${k}=${k==='days'?'+this.value':'this.value'};refreshMacros()">${OPTS[k].map(o=>`<option ${String(p[k])===String(o)?'selected':''}>${o}</option>`).join('')}</select></label>`;
   const num=(k,l,step)=>`<label>${l}<input class="fld" type="number" step="${step||1}" value="${p[k]}" oninput="${prefix}.${k}=+this.value;refreshMacros()"></label>`;
   return `<div class="form">${sel('goal','Goal')}${sel('sex','Sex')}${num('age','Age')}${num('height','Height (cm)')}${num('weight','Weight (kg)',0.1)}${sel('bf','Body fat')}${sel('activity','Activity')}${sel('days','Training days / week')}
+    <label class="full">Pre & post-workout carbs (no fat in these meals)<select class="fld" onchange="${prefix}.peri=+this.value;refreshMacros()">${[['Standard: 15% of daily carbs each',0],['High: 20% each',1],['Max: 25% each',2]].map(([l,v])=>`<option value="${v}" ${(+p.peri||0)===v?'selected':''}>${l}</option>`).join('')}</select></label>
     <label class="full">Carb adjustment (g per day, steps of 25)<input class="fld" type="number" step="25" value="${p.carbAdj||0}" oninput="${prefix}.carbAdj=+this.value;refreshMacros()"></label></div>
     <div id="macros">${macrosHtml(p)}</div>`;
 }

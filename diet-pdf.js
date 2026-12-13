@@ -75,6 +75,9 @@
     {n:['Meal 5','الوجبة 5'],s:[.2,.2,.2],d:['Chicken breast','Basmati rice','Peanut butter']}];
 
   const r5 = x => Math.round(x / 5) * 5;
+  // Pre/post-workout carb level, same as diet.html.
+  const PERI = [{pp:.15,m:.15},{pp:.20,m:.125},{pp:.25,m:.10}];
+  const carbShare = (p, i, base) => { const L = PERI[+p.peri || 0] || PERI[0]; return i < 4 ? L.m : (i === 4 || i === 6) ? L.pp : base; };
   const r1 = x => Math.round(x * 10) / 10;
   const food = (k, n) => FOODS[k].find(f => f.n === n) || FOODS[k][0];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -100,7 +103,11 @@
     return meals.map((m, i) => {
       const rows = [];
       ['P','C','F'].forEach((k, j) => {
-        const macro = k === 'F' ? Math.round(t.F*m.s[2]) : r5(t[k]*m.s[j]);
+        const share = (k === 'C' && key !== 'R') ? carbShare(profile, i, m.s[1]) : m.s[j];
+        const lv = +profile.peri || 0, L = PERI[lv] || PERI[0];
+        const macro = k === 'F' ? Math.round(t.F*m.s[2])
+          : (k === 'C' && key !== 'R' && lv && (i === 4 || i === 6)) ? r5((t.C - 4*r5(t.C*L.m) - r5(t.C*.10)) / 2)
+          : r5(t[k]*share);
         if (!macro) return;
         const name = (choices && choices[key] && choices[key][i] && choices[key][i][k]) || m.d[j];
         const main = line(food(k, name), k, macro);

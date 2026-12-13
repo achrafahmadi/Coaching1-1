@@ -352,10 +352,21 @@ function targets(p){
   const mk=(P,C,F)=>({P,C,F,kcal:P*4+C*4+F*9});
   return {bmr,tdee,T:mk(pro,carb,fat),H:mk(pro,Math.round(carb*(1+SET.hiCarb)),Math.round(fat*(1-SET.hiFat))),R:mk(pro,Math.round(carb*(1-SET.restCarb)),fat)};
 }
+// Pre/post-workout carbs: 0 standard (15% of the day's carbs each), 1 high (20%), 2 max (25%).
+// The extra comes out of meals 1-4 so the day total stays the same. Fat stays at 0 around training.
+const PERI=[{pp:.15,m:.15},{pp:.20,m:.125},{pp:.25,m:.10}];
+function carbShare(dayKey,i,base){
+  if(dayKey==='R') return base;
+  const L=PERI[(S.profile&&+S.profile.peri)||0]||PERI[0];
+  return i<4?L.m:(i===4||i===6)?L.pp:base;
+}
 function mealPlan(dayKey){
   const t=targets(S.profile)[dayKey];
   return DAYS[dayKey].meals.map((m,i)=>{
-    const g={P:r5(t.P*m.s[0]),C:r5(t.C*m.s[1]),F:Math.round(t.F*m.s[2])};
+    const lv=(S.profile&&+S.profile.peri)||0, L=PERI[lv]||PERI[0];
+    // pre/post share what's left after the other meals are rounded, so the day stays on target
+    const C=(dayKey!=='R'&&lv&&(i===4||i===6))?r5((t.C-4*r5(t.C*L.m)-r5(t.C*.10))/2):r5(t.C*carbShare(dayKey,i,m.s[1]));
+    const g={P:r5(t.P*m.s[0]),C,F:Math.round(t.F*m.s[2])};
     const items=['P','C','F'].map((k,j)=>{
       if(!g[k]) return null;
       const name=(S.choices[dayKey]&&S.choices[dayKey][i]&&S.choices[dayKey][i][k])||m.d[j];
@@ -524,10 +535,24 @@ function planView(){
   <div class="row-l"><span>🎯 ${tx('Goal','الهدف')}</span><b>${vl(S.profile.goal)}</b></div>
   <div class="row-l"><span>⚖️ ${tx('Training day split','التقسيم فنهار التمرين')}</span><b>${pc('P')}% ${cl('P')} · ${pc('C')}% ${cl('C')} · ${pc('F')}% ${cl('F')}</b></div>
   <div class="row-l"><span>📈 ${tx('vs maintenance','مقارنة مع الثبات')}</span><b><span dir="ltr">${diff>0?'+':''}${diff}</span> ${KC()}</b></div></div>
+  ${S.profile.days>0?periCard():''}
   ${dayCard('T')}${dayCard('H')}${dayCard('R')}
   <div class="note" style="margin:0 20px">🗓️ ${tx('Week','السيمانة')}: ${Math.max(0,S.profile.days-1)} ${tx('training','تمرين')} · ${Math.min(1,S.profile.days)} ${tx('high','نهار الكارب')} · ${7-S.profile.days} ${tx('rest days','راحة')}</div>`;
 }
 
+function periCard(){
+  const cur=+S.profile.peri||0, opts=[[tx('Standard','عادي'),'15%'],[tx('High','عالي'),'20%'],[tx('Max','ماكس'),'25%']];
+  const m=mealPlan('T'), pre=m[4], post=m[6];
+  return `<div class="card"><div style="font-weight:800;font-size:16px">⚡ ${tx('Pre & post-workout carbs','الكارب قبل وبعد التمرين')}</div>
+    <div style="color:var(--muted);font-size:12px;font-weight:600;margin:4px 0 10px">${tx('More carbs around training for energy and recovery. Zero fat in these meals. The rest of the day gets a bit less, so the total stays the same.','كارب كثر قبل وبعد التمرين للطاقة والريكوفري. بلا دهون فهاد الوجبات. باقي الوجبات كينقصو شوية باش يبقى المجموع هو هو.')}</div>
+    <div class="seg" style="margin:0 0 10px;box-shadow:none;background:var(--bg)">${opts.map((o,i)=>`<button class="${cur===i?'on':''}" onclick="setPeri(${i})">${o[0]} <small style="opacity:.7">${o[1]}</small></button>`).join('')}</div>
+    <div class="row-l"><span>${pre.i} ${L2(pre.n)}</span><b>${pre.g.C}${G()} ${cl('C')}</b></div>
+    <div class="row-l" style="border:0"><span>${post.i} ${L2(post.n)}</span><b>${post.g.C}${G()} ${cl('C')}</b></div></div>`;
+}
+function setPeri(i){
+  if((+S.profile.peri||0)===i) return;
+  S.profile={...S.profile,peri:i}; push({type:'profile',date:today(),details:'Pre/post-workout carbs: '+['standard','high','max'][i]}); render();
+}
 function shopList(){
   const d=S.profile.days, mult={T:Math.max(0,d-1),H:Math.min(1,d),R:7-d}, tot={};
   Object.keys(mult).forEach(k=>{if(!mult[k])return;mealPlan(k).forEach(m=>m.items.forEach(it=>{const id=it.k+'|'+it.f.n;tot[id]=tot[id]||{k:it.k,f:it.f,g:0};tot[id].g+=it.grams*mult[k]}))});
