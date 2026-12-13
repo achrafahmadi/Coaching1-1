@@ -150,6 +150,31 @@ textarea.fld{min-height:110px;resize:vertical;width:100%}
 .tr-tbl th{font-size:10px;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
 .tr-tbl td{padding:7px 4px;border-bottom:1px solid var(--line)}
 .tr-tbl td.n{text-align:right;white-space:nowrap}
+.tr-tbl th.n{text-align:right}
+.pg-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:6px 10px;border-radius:8px;font:inherit;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+.seg button.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.rp-head{margin:12px 0;font-size:15px;line-height:1.5;font-weight:600}
+.pg-tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.pg-tile{background:var(--bg);border-radius:12px;padding:10px 12px;border-left:4px solid #D5D9E2}
+.pg-tile.ok{border-left-color:var(--ok)}.pg-tile.warn{border-left-color:var(--warn)}.pg-tile.red{border-left-color:var(--red)}
+.pg-tile b{display:block;font-size:18px;font-weight:800;margin:2px 0}
+.pg-l{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;display:flex;align-items:center;gap:6px}
+.pg-ic{width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#fff;background:#A0A7B5}
+.ok .pg-ic{background:var(--ok)}.warn .pg-ic{background:var(--warn)}.red .pg-ic{background:var(--red)}
+.pg-hints{margin-top:12px;display:grid;gap:8px}
+.pg-hint{display:flex;gap:10px;align-items:flex-start;background:var(--gold-l);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.5}
+.pg-h3{font-size:14px;margin:18px 0 6px}
+.pg-wk td:first-child{white-space:nowrap}
+.pg-c{padding:2px 7px;border-radius:999px;font-weight:700}
+.pg-c.ok{background:var(--ok-l);color:var(--ok)}.pg-c.warn{background:var(--warn-l);color:var(--warn)}.pg-c.red{background:var(--red-l);color:var(--red)}.pg-c.grey{color:var(--muted)}
+.pg-lifts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pg-lift{background:var(--bg);border-radius:12px;padding:10px 12px}
+.pg-lift .nm{font-size:12px;font-weight:700;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-lift .up{color:var(--ok)}.pg-lift .dn{color:var(--red)}
+@media(max-width:900px){.pg-tiles{grid-template-columns:repeat(2,1fr)}.pg-lifts{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.pg-lifts{grid-template-columns:1fr}}
 .up{color:#1E8A4C;font-weight:800}.dn{color:#B3261E;font-weight:800}
 @media(max-width:640px){
   .pg-ex{grid-template-columns:repeat(4,minmax(0,1fr));padding:8px;border:1px solid var(--line);border-radius:10px}
@@ -266,7 +291,8 @@ function flags(c){
   if(!c.hasPlan) f.push(['warn','No plan yet']);
   const w=daysSince(c.lastWeigh);
   if(c.hasPlan && (w===null||w>=7)) f.push(['warn',w===null?'No weigh-in':'No weigh-in '+w+'d']);
-  if(/^(Too|Drifting)/.test(c.advice||'')) f.push(['warn','Off track']);
+  const wv=c.pg&&c.pg.w4!=null?weightVerdict(c.pg.w4,+c.latestWeight||0,c.pg.goal||c.goal):null;
+  if(wv?wv.s!=='ok':/^(Too|Drifting)/.test(c.advice||'')) f.push([wv&&wv.s==='red'?'red':'warn','Off track']);
   if(c.dupes>0) f.push(['red','Duplicate account']);
   if(c.training){const t=daysSince(c.lastWorkout); if(t===null||t>=7) f.push(['warn',t===null?'No workout logged':'No workout '+t+'d'])}
   return f;
@@ -290,7 +316,8 @@ function listView(){
   const qq=q.trim().toLowerCase();
   let rows=all.filter(fl).filter(c=>!qq||c.name.toLowerCase().includes(qq)||c.phone.includes(qq.replace(/\D/g,'')||'§'));
   const key={name:c=>c.name.toLowerCase(),lastActive:c=>c.lastActive||'',goal:c=>c.goal,latestWeight:c=>+c.latestWeight||0,
-    change:c=>(+c.latestWeight||0)-(+c.startWeight||0),streak:c=>+c.streak||0,joined:c=>c.joined||''}[sortBy];
+    change:c=>(+c.latestWeight||0)-(+c.startWeight||0),streak:c=>+c.streak||0,joined:c=>c.joined||'',
+    trend:c=>c.pg&&c.pg.w4!=null?c.pg.w4:-99,meals:c=>c.pg&&c.pg.meals7!=null?c.pg.meals7:-1,wo:c=>c.pg?c.pg.wo7:-1}[sortBy];
   rows.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*sortDir});
   const th=(k,l,cls='')=>`<th class="${cls}" onclick="setSort('${k}')">${l}${sortBy===k?(sortDir>0?' ↑':' ↓'):''}</th>`;
   const tile=(k,l)=>`<button class="tile ${filter===k?'on':''}" onclick="filter='${k}';listView()"><b>${clients?counts[k]:'…'}</b><span>${l}</span></button>`;
@@ -304,7 +331,7 @@ function listView(){
     <div class="bar"><input class="fld search" placeholder="Search name or phone…" value="${esc(q)}" oninput="q=this.value;listView();const s=document.querySelector('.search');s.focus();s.setSelectionRange(s.value.length,s.value.length)"></div>
     <div class="card" style="padding:4px 6px;overflow-x:auto">
     ${!clients?`<div class="empty">Loading clients…</div>`:!rows.length?`<div class="empty">${all.length?'No clients match.':'No clients yet. Click “Add client” to create the first one.'}</div>`:
-    `<table class="list"><thead><tr>${th('name','Client')}${th('goal','Goal','hide-m')}${th('latestWeight','Weight','num')}${th('change','Change','num hide-m')}${th('streak','Streak','num hide-m')}${th('lastActive','Last active')}<th>Status</th></tr></thead><tbody>
+    `<table class="list"><thead><tr>${th('name','Client')}${th('goal','Goal','hide-m')}${th('latestWeight','Weight','num')}${th('change','Change','num hide-m')}${th('trend','Trend (4 wk)','num')}${th('meals','Meals (7 d)','num hide-m')}${th('wo','Workouts (7 d)','num hide-m')}${th('lastActive','Last active')}<th>Status</th></tr></thead><tbody>
     ${rows.map(c=>{
       const ch=(c.latestWeight&&c.startWeight)?+(c.latestWeight-c.startWeight).toFixed(1):null;
       const f=flags(c);
@@ -313,10 +340,19 @@ function listView(){
         <td class="hide-m"><span class="goal">${esc(c.goal)||'—'}</span>${c.kcal?`<div class="ph">${nf(c.kcal)} kcal</div>`:''}</td>
         <td class="num">${c.latestWeight?nf(c.latestWeight)+' kg':'—'}</td>
         <td class="num hide-m">${ch===null?'—':`<span class="delta ${ch>0?'up':ch<0?'down':''}">${ch>0?'+':''}${ch} kg</span>`}</td>
-        <td class="num hide-m">${c.streak?'🔥 '+c.streak:'—'}</td>
+        ${listProgress(c)}
         <td>${ago(c.lastActive)}</td>
         <td>${f.length?f.map(([k,l])=>`<span class="tag ${k}">${l}</span>`).join(''):'<span class="tag ok">✓ On track</span>'}</td></tr>`}).join('')}
     </tbody></table>`}</div></div>`;
+}
+function listProgress(c){
+  const g=c.pg||{}, goal=g.goal||c.goal||'';
+  const v=g.w4==null?null:weightVerdict(g.w4,+c.latestWeight||0,goal);
+  const ms=g.meals7==null?null:g.meals7>=80?'ok':g.meals7>=50?'warn':'red';
+  const plan=g.days||4, ws=!c.training?null:g.wo7>=plan?'ok':g.wo7>=plan*.6?'warn':'red';
+  return `<td class="num">${v?`<span class="pg-c ${v.s}" title="${esc(v.t)}">${v.v.replace(' kg/wk','')}</span><div class="ph">kg/week</div>`:'<span class="muted" title="Needs 3+ weigh-ins over a week">—</span>'}</td>
+    <td class="num hide-m">${ms?`<span class="pg-c ${ms}">${g.meals7}%</span>`:'—'}</td>
+    <td class="num hide-m">${ws?`<span class="pg-c ${ws}">${g.wo7} / ${plan}</span>`:'<span class="muted">—</span>'}</td>`;
 }
 function setSort(k){ if(sortBy===k) sortDir*=-1; else {sortBy=k; sortDir=(k==='name'||k==='goal')?1:-1} listView(); }
 
@@ -366,7 +402,7 @@ function clientView(){
   R.innerHTML=`<div class="wrap">
     <button class="back" onclick="location.hash=''">← All clients</button>
     <div class="top"><div><h1>${esc(c.name)}</h1><div class="muted">+${esc(c.phone)} · joined ${c.joined?new Date(c.joined).toLocaleDateString('en-GB'):'—'}${c.addedBy==='Coach'?' · added by you':''} · last active ${ago(c.lastActive)}</div>
-      <div style="margin-top:6px">${f.length?f.map(([k,l])=>`<span class="tag ${k}">${l}</span>`).join(''):'<span class="tag ok">✓ On track</span>'}</div></div>
+      ${f.length?`<div style="margin-top:6px">${f.map(([k,l])=>`<span class="tag ${k}">${l}</span>`).join('')}</div>`:''}</div>
       <div class="sp"></div>
       <a class="btn wa" href="https://wa.me/${c.phone}" target="_blank" rel="noopener">💬 WhatsApp</a></div>
     ${(c.dupes||[]).length?`<div class="card" style="border:2px solid var(--warn,#C77700)"><h2>⚠️ ${c.dupes.length} duplicate account${c.dupes.length>1?'s':''} with this number</h2>
@@ -374,6 +410,7 @@ function clientView(){
       <div class="small" style="margin:8px 0">${c.dupes.map(d=>`• <b>${esc(d.name)||'—'}</b> (saved as ${esc(d.stored)}) · joined ${d.joined?new Date(d.joined).toLocaleDateString('en-GB'):'—'} · last active ${ago(d.lastActive)} · ${d.days} days logged, ${d.weighIns} weigh-ins${d.workouts?', '+d.workouts+' workouts':''}`).join('<br>')}</div>
       <div class="small muted" style="margin-bottom:10px">Merge keeps this account and its PIN, copies the other account's logged days, weigh-ins, workouts and notes into it, then deletes the other account.</div>
       <button class="btn" id="mergeBtn" onclick="mergeDupes()">Merge into one account</button></div>`:''}
+    <div class="card" id="pgCard">${progressHtml()}</div>
     <div class="grid">
       <div class="col">
         <div class="card"><div class="kpis">
@@ -405,6 +442,158 @@ function clientView(){
       </div>
     </div></div>`;
 }
+/* =========================================================
+   PROGRESS REPORT: what the client's numbers mean, at a glance
+========================================================= */
+let pgWeeks=4;
+const ymdL=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const dayStr=n=>ymdL(new Date(Date.now()-n*DAY));
+const dnum=d=>new Date(d+'T12:00:00').getTime()/DAY;
+const sgn=(x,dp=1)=>(x>0?'+':x<0?'−':'')+Math.abs(x).toFixed(dp);
+function slopeKgWk(ws){   // least-squares trend through the weigh-ins, in kg per week
+  if(ws.length<3||dnum(ws[ws.length-1][0])-dnum(ws[0][0])<7) return null;
+  const p=ws.map(([d,k])=>[dnum(d),+k]), n=p.length, mx=p.reduce((a,x)=>a+x[0],0)/n, my=p.reduce((a,x)=>a+x[1],0)/n;
+  const den=p.reduce((a,x)=>a+(x[0]-mx)**2,0); return den?p.reduce((a,x)=>a+(x[0]-mx)*(x[1]-my),0)/den*7:null;
+}
+const goalOf=c=>(c.profile&&c.profile.goal)||c.goal||'';
+function weightVerdict(r,avg,goal){
+  if(r==null) return {s:'grey',v:'—',t:'Not enough weigh-ins yet (needs 3+ over a week)'};
+  const pct=avg?r/avg*100:0, v=sgn(r,2)+' kg/wk', sub=' ('+sgn(pct)+'% a week)';
+  if(goal==='Cut'){
+    if(r>0.05) return {s:'red',v,t:'Gaining weight on a cut'+sub,k:'cut-up'};
+    if(pct>-0.25) return {s:'warn',v,t:'Losing too slowly'+sub+'. Aim for −0.5% to −1%',k:'cut-slow'};
+    if(pct<-1.2) return {s:'warn',v,t:'Losing too fast'+sub+'. Risks muscle',k:'cut-fast'};
+    return {s:'ok',v,t:'On pace for a cut'+sub};
+  }
+  if(goal==='Bulk'){
+    if(r<-0.05) return {s:'red',v,t:'Losing weight on a bulk',k:'bulk-down'};
+    if(r<0.1) return {s:'warn',v,t:'Gaining too slowly. Aim for +0.25 to +0.5 kg a week',k:'bulk-slow'};
+    if(r>0.6) return {s:'warn',v,t:'Gaining too fast, likely extra fat',k:'bulk-fast'};
+    return {s:'ok',v,t:'On pace for a bulk'};
+  }
+  if(Math.abs(r)<=0.3) return {s:'ok',v,t:'Weight is stable'};
+  return {s:'warn',v,t:r>0?'Drifting up':'Drifting down',k:r>0?'maint-up':'maint-down'};
+}
+function progressOf(c,N){
+  const joinedAgo=c.joined?Math.max(0,Math.floor(daysSince(c.joined))):N*7;
+  const span=Math.max(1,Math.min(N*7,joinedAgo+1)), effW=span/7, from=dayStr(span-1);
+  const W=(c.weights||[]).map(([d,k])=>[d,+k]), win=W.filter(x=>x[0]>=from);
+  const r=slopeKgWk(win), avg=win.length?win.reduce((a,x)=>a+x[1],0)/win.length:+c.latestWeight||0;
+  const weight=weightVerdict(r,avg,goalOf(c)); weight.change=win.length>=2?win[win.length-1][1]-win[0][1]:null;
+  // meals: logged meals out of the plan's meals, day by day
+  const td=+((c.profile&&c.profile.days)??c.days)||0, dflt=(td*7+(7-td)*5)/7, by={};
+  (c.log||[]).forEach(l=>by[l.date]=l);
+  const mealsIn=(a,b)=>{let done=0,tot=0,full=0;for(let i=a;i<=b;i++){const l=by[dayStr(i)],m=l?(MEALS[l.type]||7):dflt,n=l?Math.min(l.done,m):0;tot+=m;done+=n;if(l&&n>=m)full++}return {pct:tot?Math.round(done/tot*100):0,full}};
+  const mNow=mealsIn(0,span-1), mPrev=joinedAgo>=span*2-1?mealsIn(span,span*2-1):null;
+  const meals={s:mNow.pct>=80?'ok':mNow.pct>=50?'warn':'red',v:mNow.pct+'%',
+    t:`${mNow.full} complete day${mNow.full===1?'':'s'}${mPrev?` · ${mNow.pct>=mPrev.pct?'up':'down'} from ${mPrev.pct}% before`:''}`,pct:mNow.pct};
+  // workouts against the planned training days
+  const T=c.tlog||[], tOn=!!(c.trainingInfo&&c.trainingInfo.on);
+  let train;
+  if(!tOn&&!T.length) train={s:'grey',v:'—',t:'Training program is off, so workouts are not tracked'};
+  else{
+    // count from when they started training: the program start or their first logged workout, whichever is earlier
+    const first=[tOn&&c.trainingInfo.start,T.length&&T[0].d].filter(Boolean).sort()[0];
+    const st=first?Math.max(1,Math.floor(daysSince(first))+1):span;
+    const days=Math.min(span,st), tw=days/7, n=T.filter(s=>s.d>=dayStr(days-1)).length, plan=td||4;
+    if(days<7) train={s:'grey',v:n+' so far',t:'Started less than a week ago: too early to judge'};
+    else{const per=n/tw, ratio=per/plan;
+      train={s:ratio>=.9?'ok':ratio>=.6?'warn':'red',v:(Math.round(per*10)/10)+' / '+plan,t:`${n} workout${n===1?'':'s'} in ${Math.round(tw*10)/10} weeks, against ${plan} planned a week`,ratio};}
+  }
+  // strength: first vs last session of each lift in the window (estimated 1-rep max)
+  const lifts={};
+  T.forEach(s=>(s.x||[]).forEach(x=>{const b=Math.max(0,...(x.s||[]).map(st=>e1rm(+st[0],+st[1])));if(!b)return;(lifts[x.n]=lifts[x.n]||[]).push({d:s.d,v:b,top:(x.s||[]).reduce((m,st)=>e1rm(+st[0],+st[1])>=e1rm(+m[0],+m[1])?st:m,[0,0])})}));
+  const inWin=Object.entries(lifts).map(([n,a])=>({n,a:a.filter(p=>p.d>=from),all:a})).filter(x=>x.a.length>=2);
+  inWin.forEach(x=>x.ch=(x.a[x.a.length-1].v-x.a[0].v)/x.a[0].v*100);
+  const up=inWin.filter(x=>x.ch>0.5).length, down=inWin.filter(x=>x.ch<-0.5).length, avgCh=inWin.length?inWin.reduce((a,x)=>a+x.ch,0)/inWin.length:0;
+  const strength=!inWin.length?{s:'grey',v:'—',t:T.length?'Each lift needs 2+ sessions in this period':'No workouts logged'}
+    :{s:up/inWin.length>=.5&&avgCh>=0?'ok':down>up?'red':'warn',v:`${up}/${inWin.length} up`,t:`Average ${sgn(avgCh)}% on estimated max · ${down} going down`,avgCh,down,up};
+  // weigh-ins per week
+  const wpw=win.length/Math.max(1,effW);
+  const weighs={s:wpw>=3?'ok':wpw>=1?'warn':'red',v:(Math.round(wpw*10)/10)+'/wk',t:`${win.length} weigh-in${win.length===1?'':'s'} · 3+ a week gives a reliable trend`};
+  return {N,span,effW,weight,meals,train,strength,weighs,inWin,lifts,td};
+}
+function coachHint(c,P){
+  const g=goalOf(c), k=P.weight.k, m=P.meals.pct, h=[];
+  if(P.span<7) return [['👋',`First week. Check they have opened the app and started logging meals and weigh-ins (${m}% of meals so far). Judge progress after 2 weeks.`]];
+  if(P.weighs.s==='red'||P.weight.s==='grey') h.push(['📅','Ask for more weigh-ins (3+ mornings a week) so the weight trend is reliable before changing anything.']);
+  if(k&&m>=75){
+    const add=/cut-fast|bulk-slow|bulk-down|maint-down/.test(k);
+    h.push(['🎯',`They follow the plan well (${m}% of meals) but the weight is not moving as it should. The plan needs adjusting: <b>${add?'+25 g':'−25 g'} carbs a day</b>${/cut-slow|cut-up/.test(k)?' (or more daily steps)':''}.`,add?25:-25]);
+  } else if(k&&m<75) h.push(['💬',`Weight is off pace, but only ${m}% of meals are logged. Fix consistency before changing the plan: check in on WhatsApp.`]);
+  else if(P.weight.s==='ok'&&m<60) h.push(['🤔',`Weight is on pace even with only ${m}% of meals logged. They may be eating well without logging: ask them.`]);
+  if(!k&&m<80&&!(P.weight.s==='ok'&&m<60)) h.push(['📝',`Meal logging is at ${m}%. A quick reminder on WhatsApp helps keep it up${P.meals.t.includes('up from')?' (it is improving)':''}.`]);
+  if(P.train.ratio!=null&&P.train.ratio<.75) h.push(['🏋️','Missing planned workouts. Ask what gets in the way, or lower their training days in the plan.']);
+  if(P.strength.down>P.strength.up&&P.strength.down>=2) h.push(['⚠️',g==='Cut'?'Strength is dropping on a cut. Check protein, sleep, and that the deficit is not too big.':'Several lifts are going down. Check sleep, recovery and technique.']);
+  if(!h.length) h.push(['✅','Everything is on track. Keep the plan the same and send them some encouragement.']);
+  return h;
+}
+function headline(c,P){
+  const g=goalOf(c), w=P.weight, parts=[];
+  if(w.s!=='grey'){const r=parseFloat(w.v.replace('−','-'));parts.push(`${r<0?'Losing':r>0?'Gaining':'Holding'} ${Math.abs(r).toFixed(2)} kg a week${g?` on a ${g.toLowerCase()}`:''}`)}
+  parts.push(`logs ${P.meals.v} of meals`);
+  if(P.train.ratio!=null) parts.push(`trains ${P.train.v.replace(' / ',' of ')} planned days a week`);
+  if(P.strength.s!=='grey') parts.push(`${P.strength.up} of ${P.inWin.length} lifts are going up`);
+  const bad=[w,P.meals,P.train,P.strength,P.weighs].filter(x=>x.s==='red').length, warn=[w,P.meals,P.train,P.strength,P.weighs].filter(x=>x.s==='warn').length;
+  const st=P.span<7?['grey','First week']:bad?['red','Needs attention']:warn?['warn','Mostly on track']:['ok','On track'];
+  const s=parts.join(', ').replace(/, ([^,]*)$/,' and $1');
+  return {st, text:s.charAt(0).toUpperCase()+s.slice(1)+'.'};
+}
+function spark(a){
+  const W=120,H=34,v=a.map(p=>p.v),mn=Math.min(...v),mx=Math.max(...v),rg=mx-mn||1;
+  const X=i=>2+i/(a.length-1||1)*(W-6), Y=y=>H-4-(y-mn)/rg*(H-8);
+  const d=a.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(p.v).toFixed(1)).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path d="${d}" fill="none" stroke="#0D1B2A" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(a.length-1)}" cy="${Y(v[v.length-1])}" r="3.5" fill="#C9A84C" stroke="#fff" stroke-width="1.5"/></svg>`;
+}
+function weeklyRows(c,P){
+  const W=(c.weights||[]).map(([d,k])=>[d,+k]), by={}; (c.log||[]).forEach(l=>by[l.date]=l);
+  const T=c.tlog||[], td=P.td, dflt=(td*7+(7-td)*5)/7;
+  const best={}, prAt={};   // a new best = this session beats every earlier session of that lift
+  T.forEach(s=>(s.x||[]).forEach(x=>{const b=Math.max(0,...(x.s||[]).map(st=>e1rm(+st[0],+st[1])));if(!b)return;if(best[x.n]&&b>best[x.n]+0.01)prAt[s.d]=(prAt[s.d]||0)+1;if(!best[x.n]||b>best[x.n])best[x.n]=b}));
+  const joinedAgo=c.joined?Math.floor(daysSince(c.joined)):999, rows=[];
+  for(let i=0;i<P.N;i++){
+    const a=i*7,b=i*7+6; if(a>joinedAgo) break;
+    const lo=dayStr(b),hi=dayStr(a), ws=W.filter(x=>x[0]>=lo&&x[0]<=hi);
+    let done=0,tot=0; for(let j=a;j<=Math.min(b,joinedAgo);j++){const l=by[dayStr(j)],m=l?(MEALS[l.type]||7):dflt;tot+=m;done+=l?Math.min(l.done,m):0}
+    const wo=T.filter(s=>s.d>=lo&&s.d<=hi), prs=wo.reduce((n,s)=>n+(prAt[s.d]||0),0);
+    rows.push({lo,hi,avg:ws.length?ws.reduce((x,y)=>x+y[1],0)/ws.length:null,n:ws.length,meals:tot?Math.round(done/tot*100):0,wo:wo.length,prs});
+  }
+  rows.forEach((r,i)=>{const o=rows[i+1]; r.d=(r.avg!=null&&o&&o.avg!=null)?r.avg-o.avg:null});
+  return rows;
+}
+const PG_IC={ok:'✓',warn:'!',red:'✕',grey:'–'};
+function progressHtml(){
+  const c=cur, P=progressOf(c,pgWeeks), H=headline(c,P), hints=coachHint(c,P), rows=weeklyRows(c,P);
+  const tile=(lbl,x)=>`<div class="pg-tile ${x.s}"><div class="pg-l"><span class="pg-ic">${PG_IC[x.s]}</span>${lbl}</div><b>${x.v}</b><div class="small">${x.t}</div></div>`;
+  const fmtD=d=>new Date(d+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  const cell=(v,s)=>`<td class="n"><span class="pg-c ${s}">${v}</span></td>`;
+  const goal=goalOf(c);
+  const lifts=P.inWin.sort((a,b)=>b.a.length-a.a.length).slice(0,6);
+  return `<div class="pg-top"><h2 style="margin:0">Progress report</h2><div class="sp"></div>
+      <div class="seg">${[4,8,12].map(n=>`<button class="${pgWeeks===n?'on':''}" onclick="pgWeeks=${n};document.getElementById('pgCard').innerHTML=progressHtml()">${n} weeks</button>`).join('')}</div></div>
+    <div class="rp-head"><span class="tag ${H.st[0]}">${PG_IC[H.st[0]]} ${H.st[1]}</span> ${esc(H.text)}${P.effW<pgWeeks?` <span class="muted small">(client for ${Math.max(1,Math.round(P.span))} day${P.span>=2?'s':''})</span>`:''}</div>
+    <div class="pg-tiles">${tile('Weight trend',P.weight)}${tile('Meals logged',P.meals)}${tile('Workouts / week',P.train)}${tile('Strength',P.strength)}${tile('Weigh-ins',P.weighs)}</div>
+    <div class="pg-hints">${hints.map(([ic,t,adj])=>`<div class="pg-hint"><span>${ic}</span><div>${t}${adj?` <button class="btn sm ${adj>0?'gold':''}" style="margin-left:6px" onclick="adjCarbs(${adj})">Apply ${adj>0?'+':'−'}25 g carbs</button>`:''}</div></div>`).join('')}</div>
+    <h3 class="pg-h3">Week by week</h3>
+    <div style="overflow-x:auto"><table class="tr-tbl pg-wk"><thead><tr><th>Week</th><th class="n">Avg weight</th><th class="n">Change</th><th class="n">Weigh-ins</th><th class="n">Meals</th><th class="n">Workouts</th><th class="n">New bests</th></tr></thead><tbody>
+    ${rows.map(r=>{
+      const dS=r.d==null?'grey':goal==='Cut'?(r.d<0?'ok':'warn'):goal==='Bulk'?(r.d>0?'ok':'warn'):(Math.abs(r.d)<=0.3?'ok':'warn');
+      return `<tr><td>${fmtD(r.lo)} – ${fmtD(r.hi)}</td><td class="n">${r.avg==null?'—':r.avg.toFixed(1)+' kg'}</td>${cell(r.d==null?'—':sgn(r.d,2)+' kg',dS)}
+        ${cell(r.n,r.n>=3?'ok':r.n?'warn':'red')}${cell(r.meals+'%',r.meals>=80?'ok':r.meals>=50?'warn':'red')}
+        ${P.train.s==='grey'?'<td class="n muted">—</td>':cell(r.wo+' / '+(P.td||4),r.wo>=(P.td||4)?'ok':r.wo>=(P.td||4)*.6?'warn':'red')}
+        <td class="n">${r.prs?'🏆 '+r.prs:'<span class="muted">—</span>'}</td></tr>`}).join('')}
+    </tbody></table></div>
+    <div class="small muted" style="margin-top:6px">Change compares each week's average weight with the week before. Green means it moved the right way for a ${goal?goal.toLowerCase():'maintain'} goal.</div>
+    ${lifts.length?`<h3 class="pg-h3">Strength: most-trained lifts</h3><div class="pg-lifts">${lifts.map(x=>{const l=x.a[x.a.length-1];return `<div class="pg-lift"><div class="nm">${esc(x.n)}</div>${spark(x.a)}
+      <div class="small"><b class="${x.ch>=0?'up':'dn'}">${sgn(x.ch)}%</b> · last ${fmtKg(+l.top[0])} kg × ${l.top[1]} · ${x.a.length} sessions</div></div>`}).join('')}</div>
+      <div class="small muted" style="margin-top:6px">Line = estimated 1-rep max from the best set of each session, for this period.</div>`:''}`;
+}
+function adjCarbs(d){
+  const now=+edit.carbAdj||0;
+  if(!confirm(`Change ${cur.name}'s carbs by ${d>0?'+':''}${d} g a day (carb adjustment ${now} → ${now+d} g)? Their app updates next time they open it.`)) return;
+  edit.carbAdj=now+d; savePlan();
+}
+
 const EV_IC={workout:'🏋️',signup:'👋',profile:'📋',weight:'⚖️',meal:'🍽️',coach:'🧑‍🏫',reset:'♻️',badge:'🏅',level:'⭐',shop:'🛒',upsell:'💬'};
 function evHtml(e){
   const t=e.ts?new Date(e.ts):null;

@@ -341,11 +341,12 @@ function clientView_(r, full) {
     weights: wDates.slice(-90).map(d => [d, weights[d]]),
     training: !!(st && st.training && st.training.on),
     lastWorkout: (st && st.tlog && st.tlog.length) ? st.tlog[st.tlog.length - 1].d : '',
+    pg: progress_(st),
   };
   if (full) {
     o.profile = (st && st.profile) || null;
     o.coachRev = (st && st.coachRev) || 0;
-    o.log = Object.keys(log).sort().slice(-35).map(d => ({ date: d, type: log[d].type, done: (log[d].done || []).length }));
+    o.log = Object.keys(log).sort().slice(-91).map(d => ({ date: d, type: log[d].type, done: (log[d].done || []).length }));
     o.badges = (st && st.badges) || [];
     o.choices = (st && st.choices) || {};
     o.trainingInfo = (st && st.training) || null;
@@ -353,6 +354,33 @@ function clientView_(r, full) {
     o.tbest = (st && st.tbest) || {};
   }
   return o;
+}
+
+// Quick progress numbers for the client list (the client page works out the full report itself).
+// w4: weight trend in kg/week over the last 28 days (null if fewer than 3 weigh-ins over 7+ days).
+// meals7: share of planned meals logged in the last 7 days. wo7: workouts logged in the last 7 days.
+function progress_(st) {
+  if (!st) return null;
+  const tz = Session.getScriptTimeZone(), now = new Date();
+  const ymd = d => Utilities.formatDate(d, tz, 'yyyy-MM-dd');
+  const since = n => ymd(new Date(now.getTime() - n * 864e5));
+  const w = st.weights || {}, d28 = since(27);
+  const pts = Object.keys(w).filter(d => d >= d28).sort().map(d => [new Date(d + 'T12:00:00').getTime() / 864e5, +w[d]]);
+  let w4 = null;
+  if (pts.length >= 3 && pts[pts.length - 1][0] - pts[0][0] >= 7) {
+    const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+    const num = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0), den = pts.reduce((a, p) => a + (p[0] - mx) * (p[0] - mx), 0);
+    w4 = den ? Math.round(num / den * 7 * 100) / 100 : null;
+  }
+  const MEALS = { T: 7, H: 7, R: 5 }, td = +(st.profile && st.profile.days) || 0, dflt = (td * 7 + (7 - td) * 5) / 7;
+  let done = 0, tot = 0;
+  for (let i = 0; i < 7; i++) {
+    const l = (st.log || {})[since(i)];
+    tot += l ? (MEALS[l.type] || 7) : dflt; done += l && l.done ? Math.min(l.done.length, MEALS[l.type] || 7) : 0;
+  }
+  const d7 = since(6);
+  return { w4: w4, meals7: tot ? Math.round(done / tot * 100) : null,
+    wo7: (st.tlog || []).filter(x => x.d >= d7).length, days: td, goal: (st.profile && st.profile.goal) || '' };
 }
 
 function allRows_() {
