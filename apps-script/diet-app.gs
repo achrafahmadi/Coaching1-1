@@ -232,9 +232,19 @@ function sync_(req) {
     server = parseState_(sh.getRange(row, col_('State (do not edit)')).getValue());
     // Only the coach can switch the training program on or off.
     req.state.training = (server && server.training) || null;
-    if (req.setFocus && req.state.training && req.state.training.on) {
+    // A client can't switch focus alone: the request waits for the coach to approve it.
+    // setFocus '-' (or the focus they already have) cancels the request.
+    const tr = req.state.training;
+    if (req.setFocus && tr && tr.on) {
+      const t2 = Object.assign({}, tr);
       const f = (program_().focuses || []).find(x => x.id === req.setFocus && hasEx_(x));
-      if (f) req.state.training = Object.assign({}, req.state.training, { focus: f.id });
+      if (f && f.id !== tr.focus) {
+        if (tr.req !== f.id) {
+          t2.req = f.id; t2.reqN = f.n; t2.reqAt = today_();
+          logActivity_(phone, sh.getRange(row, col_('Name')).getValue(), 'focus', '', 'Asked to switch training focus to ' + f.n);
+        }
+      } else { delete t2.req; delete t2.reqN; delete t2.reqAt; }
+      req.state.training = t2;
     }
     delete req.state.tdraft;
     const srvRev = (server && server.coachRev) || 0;
@@ -340,6 +350,7 @@ function clientView_(r, full) {
     lastWeigh: wDates.length ? wDates[wDates.length - 1] : '',
     weights: wDates.slice(-90).map(d => [d, weights[d]]),
     training: !!(st && st.training && st.training.on),
+    focusReq: (st && st.training && st.training.on && st.training.req) ? { id: st.training.req, n: st.training.reqN || st.training.req, at: st.training.reqAt || '' } : null,
     lastWorkout: (st && st.tlog && st.tlog.length) ? st.tlog[st.tlog.length - 1].d : '',
     pg: progress_(st),
   };
@@ -523,7 +534,7 @@ function adminUpdate_(req) {
   }
   const profile = cleanProfile_(req.profile);
   const choices = cleanChoices_(req.choices);
-  const training = (req.training && (typeof req.training.on === 'boolean' || req.training.focus)) ? req.training : null;
+  const training = (req.training && (typeof req.training.on === 'boolean' || req.training.focus || req.training.decline)) ? req.training : null;
   if (profile || choices || training) {
     const cell = sh.getRange(row, col_('State (do not edit)'));
     const st = parseState_(cell.getValue()) ||
@@ -546,10 +557,14 @@ function adminUpdate_(req) {
       const on = typeof training.on === 'boolean' ? training.on : !!was.on;
       const focus = String(training.focus || was.focus || '').slice(0, 12);
       st.training = { on: on, start: on ? (was.on && was.start ? was.start : today_()) : (was.start || ''), since: was.since || today_(), focus: focus };
+      // A pending client request stays until the coach sets a focus (approve) or declines it.
+      if (was.req && !training.focus && !training.decline) { st.training.req = was.req; st.training.reqN = was.reqN; st.training.reqAt = was.reqAt; }
       if (typeof training.on === 'boolean' && training.on !== !!was.on) changes.push(on ? 'training program ON' : 'training program OFF');
-      if (training.focus && training.focus !== was.focus) changes.push('training focus: ' + focus);
+      if (training.focus && training.focus !== was.focus) changes.push('training focus: ' + focus + (was.req === training.focus ? ' (approved client request)' : ''));
+      if (training.decline && was.req) changes.push('declined focus request (' + (was.reqN || was.req) + ')');
     }
-    st.coachRev = (st.coachRev || 0) + 1;
+    // Training comes from the server on every sync; only plan or food changes need the phone to refresh.
+    if (profile || choices) st.coachRev = (st.coachRev || 0) + 1;
     cell.setValue(JSON.stringify(st));
   }
   if (changes.length) logActivity_(phone, name, 'coach', '', 'Coach updated ' + changes.join(', '));
@@ -760,7 +775,7 @@ function trainingOut_(st) {
   if (!t || !t.on) return null;
   const prog = program_(), f = focusOf_(prog, t.focus);
   if (!f) return null;
-  return { on: true, start: t.start || '', focus: f.id,
+  return { on: true, start: t.start || '', focus: f.id, req: t.req || '', reqN: t.reqN || '',
     focuses: (prog.focuses || []).filter(hasEx_).map(x => ({ id: x.id, n: x.n })),
     prog: { name: prog.name, notes: prog.notes, focus: f.n, days: f.days.filter(d => d.ex && d.ex.length) } };
 }

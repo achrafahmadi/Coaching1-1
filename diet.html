@@ -634,7 +634,8 @@ function trainView(){
   <div class="quest">📅 ${tx('Week','السيمانة')} ${wk} · 🎯 <span dir="ltr">${esc(p.focus||'')}</span></div>
   ${wk%15===0?`<div class="quest" style="background:#e8f5ee">😴 ${tx('Week 15 is a rest week: no training, recover and come back stronger next week.','السيمانة 15 راحة: بلا تمرين، ريّح ورجع أقوى السيمانة الجاية.')}</div>`:''}
   ${fs.length>1?`<div class="h2" style="margin-top:6px">${tx('Muscle focus','العضلات اللي مركز عليها')}</div>
-  <div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 20px 14px">${fs.map(f=>`<button class="chip" style="${f.id===S.training.focus?'background:var(--navy);color:#fff':''}" onclick="pickFocus('${esc(f.id)}')" dir="ltr">${esc(f.n)}</button>`).join('')}</div>`:''}
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 20px ${S.training.req?6:14}px">${fs.map(f=>`<button class="chip" style="${f.id===S.training.focus?'background:var(--navy);color:#fff':f.id===S.training.req?'background:var(--gold-l,#f6ecd2);border:1.5px dashed var(--gold)':''}" onclick="pickFocus('${esc(f.id)}')" dir="ltr">${f.id===S.training.req?'⏳ ':''}${esc(f.n)}</button>`).join('')}</div>
+  ${S.training.req?`<div class="small" style="margin:0 20px 14px;color:var(--muted)">⏳ ${tx('Waiting for Achraf to approve the switch to','كنتسناو أشرف يوافق على التبديل لـ')} <b dir="ltr">${esc(S.training.reqN||'')}</b>. <a href="#" onclick="event.preventDefault();cancelFocusAsk()">${tx('Cancel','لغي')}</a></div>`:`<div class="small" style="margin:-8px 20px 14px;color:var(--muted)">${tx('To change focus, tap one: Achraf approves it first.','باش تبدل، ضغط على وحدة: أشرف خاصو يوافق الأول.')}</div>`}`:''}
   <div class="card tx-next" style="padding:16px"><button class="tx-day" style="color:inherit" onclick="openT('${nx.id}')"><div class="ic">▶️</div><div style="flex:1"><span>${tx('Next workout','التمرين الجاي')}</span><b>${esc(nx.n)}</b></div><div style="font-size:20px">›</div></button></div>
   ${p.days.map(d=>{const ld=lastDone(d.id);return `<div class="card" style="padding:14px 16px"><button class="tx-day" onclick="openT('${d.id}')"><div class="ic">🏋️</div><div style="flex:1"><b>${esc(d.n)}</b><span>${d.ex.length} ${tx('exercises','تمارين')} · ${ld?tx('last','آخر مرة')+' '+dShort(ld):tx('not done yet','مازال')}</span></div><div style="font-size:20px;color:var(--muted)">›</div></button></div>`}).join('')}
   ${p.notes?`<details><summary>📖 ${tx('How to run the program','كيفاش تخدم البرنامج')}</summary><div class="in" dir="ltr" style="text-align:left;white-space:pre-line">${esc(p.notes)}</div></details>`:''}
@@ -670,13 +671,21 @@ function showVid(i){
     <button class="btn2" style="width:100%;margin:12px 0 0" onclick="this.closest('.ov').remove()">${tx('Close','سد')}</button></div>`;
   document.body.appendChild(ov);
 }
-let pendingFocus=null;
+// The client can't switch focus alone: tapping one asks Achraf, who approves it in the admin.
+// S.focusAsk is kept on the phone until the server has it ('-' = cancel), so it works offline too.
 function pickFocus(id){
-  if(!S.training||S.training.focus===id) return;
-  const dr=S.tdraft, typed=dr&&dr.date===today()&&Object.values(dr.v||{}).some(v=>v&&(v[0]||v[1]));
-  const saved=dr&&(S.tlog||[]).some(s=>s.d===dr.date&&s.day===dr.day);
-  if(typed&&!saved&&!confirm(tx('You have a workout in progress that is not finished. If you switch focus now, the sets you typed will be lost. Switch anyway?','عندك تمرين باقي ما ساليتيهش. إلا بدلتي التركيز دابا، السيريات اللي كتبتي غادي يتمسحو. واش نبدلو؟'))) return;
-  pendingFocus=id; toast(tx('Switching focus…','كنبدلو التركيز…')); push({type:'profile',date:today(),details:'Training focus: '+id});
+  const t=S.training; if(!t) return;
+  if(id===t.focus){ if(t.req) cancelFocusAsk(); return; }
+  if(id===t.req){ cancelFocusAsk(); return; }
+  const f=(t.focuses||[]).find(x=>x.id===id); if(!f) return;
+  if(!confirm(tx('Ask Achraf to switch your training focus to '+f.n+'? You keep your current program until he approves.','واش تطلب من أشرف يبدل ليك التركيز لـ '+f.n+'؟ كتبقى على البرنامج الحالي حتى يوافق.'))) return;
+  S.focusAsk=id; t.req=id; t.reqN=f.n; save(); render();
+  toast(tx('📨 Request sent to Achraf','📨 الطلب تصيفط لأشرف')); push(null);
+}
+function cancelFocusAsk(){
+  const t=S.training; if(!t||!t.req) return;
+  S.focusAsk='-'; delete t.req; delete t.reqN; save(); render();
+  toast(tx('Request cancelled','الطلب تلغى')); push(null);
 }
 function openT(id){
   tDay=id; const p=tProg(), d=p.days.find(x=>x.id===id);
@@ -792,14 +801,16 @@ async function flush(){
     await null;
     do{
       const ev=syncQueue[0];   // removed only once the server has it
-      const st={...S}; delete st.auth; delete st.training; delete st.tdraft;
-      const pf=pendingFocus; const res=await api({action:'sync',phone:S.auth.phone,pin:S.auth.pin,state:st,summary:summary(),event:ev,...(pf?{setFocus:pf}:{})});
-      if(res.ok&&pf===pendingFocus) pendingFocus=null;
+      const st={...S}; delete st.auth; delete st.training; delete st.tdraft; delete st.focusAsk;
+      const pf=S.focusAsk; const res=await api({action:'sync',phone:S.auth.phone,pin:S.auth.pin,state:st,summary:summary(),event:ev,...(pf?{setFocus:pf}:{})});
+      if(res.ok&&pf===S.focusAsk) delete S.focusAsk;
       if(!res.ok) throw new Error(res.error);
       syncQueue.shift(); saveQ();
       if(res.coachUpdate){ applyCoachUpdate(res.coachUpdate); syncQueue.push(null); }
       if('training' in res){ const was=JSON.stringify(S.training||null), now=JSON.stringify(res.training||null);
-        if(was!==now){ const turnedOn=!S.training&&res.training; if(S.training&&res.training&&S.training.focus!==res.training.focus){delete S.tdraft;tDay=null;setTimeout(()=>toast('🎯 '+res.training.prog.focus),300)} S.training=res.training||null; save(); render();
+        if(was!==now){ const turnedOn=!S.training&&res.training; if(S.training&&res.training&&S.training.focus!==res.training.focus){delete S.tdraft;tDay=null;setTimeout(()=>toast(tx('✅ Achraf approved: ','✅ أشرف وافق: ')+res.training.prog.focus),300)}
+          else if(S.training&&S.training.req&&res.training&&!res.training.req&&!S.focusAsk) setTimeout(()=>toast(tx('Achraf kept your current focus','أشرف خلاك على نفس التركيز')),300);
+          S.training=res.training||null; save(); render();
           if(turnedOn) setTimeout(()=>toast(tx('🏋️ Achraf unlocked your training program','🏋️ أشرف فتح ليك برنامج التمارين')),400); } }
     }while(syncQueue.length);
     S.dirty=false; save(); syncState='ok';
@@ -821,7 +832,8 @@ function applyCoachUpdate(u){
   render(); setTimeout(()=>toast(tx('📋 Achraf updated your plan','📋 أشرف حدّث البلان ديالك')),300);
 }
 function updChip(){const el=document.getElementById('sync');if(el)el.innerHTML=syncChip()}
-const retrySync=()=>{if(S.auth&&!S.pinGone&&(S.dirty||syncQueue.length)&&navigator.onLine!==false)flush()};
+// Also checks in while a focus request waits, so Achraf's answer shows up without the client doing anything.
+const retrySync=()=>{if(S.auth&&!S.pinGone&&(S.dirty||syncQueue.length||(S.training&&S.training.req))&&navigator.onLine!==false)flush()};
 // Achraf set a new PIN: ask for it once, keep everything that is saved on the phone, then carry on syncing.
 function askNewPin(){
   if(!S.auth||!S.pinGone||document.getElementById('pinSheet')) return;

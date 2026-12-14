@@ -138,6 +138,9 @@ textarea.fld{min-height:110px;resize:vertical;width:100%}
 @media(max-width:640px){.fd-row select{font-size:16px}}
 
 .tag.gold{background:var(--gold-l);color:#7A5C12}
+.freq{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:2px solid var(--gold);background:var(--gold-l)}
+.freq>div:first-child{flex:1;min-width:220px;line-height:1.5}
+.freq-b{display:flex;gap:8px}
 .pg-day{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;background:#fff}
 .pg-day .dh{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .pg-ex{display:grid;grid-template-columns:minmax(0,3fr) 54px 72px 56px 84px minmax(0,2fr) minmax(0,2fr) auto;gap:6px;align-items:center;margin:5px 0}
@@ -293,6 +296,7 @@ function flags(c){
   if(c.hasPlan && (w===null||w>=7)) f.push(['warn',w===null?'No weigh-in':'No weigh-in '+w+'d']);
   const wv=c.pg&&c.pg.w4!=null?weightVerdict(c.pg.w4,+c.latestWeight||0,c.pg.goal||c.goal):null;
   if(wv?wv.s!=='ok':/^(Too|Drifting)/.test(c.advice||'')) f.push([wv&&wv.s==='red'?'red':'warn','Off track']);
+  if(c.focusReq) f.push(['gold','🎯 Wants '+c.focusReq.n]);
   if(c.dupes>0) f.push(['red','Duplicate account']);
   if(c.training){const t=daysSince(c.lastWorkout); if(t===null||t>=7) f.push(['warn',t===null?'No workout logged':'No workout '+t+'d'])}
   return f;
@@ -406,6 +410,7 @@ function clientView(){
       <div class="sp"></div>
       <button class="btn gold" onclick="sendAccess()">🔑 Send access</button>
       <a class="btn wa" href="https://wa.me/${c.phone}" target="_blank" rel="noopener">💬 WhatsApp</a></div>
+    ${focusReqHtml(c)}
     ${(c.dupes||[]).length?`<div class="card" style="border:2px solid var(--warn,#C77700)"><h2>⚠️ ${c.dupes.length} duplicate account${c.dupes.length>1?'s':''} with this number</h2>
       <div class="small">The same number was saved in another format before, so this client has more than one account. This page shows the most recently active one.</div>
       <div class="small" style="margin:8px 0">${c.dupes.map(d=>`• <b>${esc(d.name)||'—'}</b> (saved as ${esc(d.stored)}) · joined ${d.joined?new Date(d.joined).toLocaleDateString('en-GB'):'—'} · last active ${ago(d.lastActive)} · ${d.days} days logged, ${d.weighIns} weigh-ins${d.workouts?', '+d.workouts+' workouts':''}`).join('<br>')}</div>
@@ -741,8 +746,23 @@ function trainHtml(){
     <button class="btn ${on?'ghost':'gold'}" style="margin-top:10px;width:100%;justify-content:center" id="trainBtn" onclick="setTraining(${!on})">${on?'Remove access':'🏋️ Give access to the program'}</button>
     ${body}`;
 }
+function focusReqHtml(c){
+  const t=c.trainingInfo, rq=t&&t.on&&c.focusReq; if(!rq) return '';
+  return `<div class="card freq"><div>🎯 <b>${esc(c.name||'The client')}</b> asked to switch their training focus from <b>${esc(focusName(t.focus))}</b> to <b>${esc(rq.n)}</b>${rq.at?` <span class="muted">· ${new Date(rq.at+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</span>`:''}<div class="small muted" style="margin-top:2px">Their app stays on the current focus until you answer.</div></div>
+      <div class="freq-b"><button class="btn gold" onclick="answerFocus(true)">✓ Approve</button><button class="btn ghost" onclick="answerFocus(false)">Decline</button></div></div>`;
+}
+function focusName(id){const f=(window.FOCUS_LIST||[]).find(x=>x.id===id);return f?f.n:({arms:'Arms & Delts',torso:'Chest & Back',quads:'Quads',glutes:'Glutes & Hamstrings'})[id]||id||'—'}
+async function answerFocus(yes){
+  const rq=cur&&cur.focusReq; if(!rq) return;
+  try{const res=await api('adminUpdate',{phone:cur.phone,training:yes?{focus:rq.id}:{decline:true}});
+    if(!res.ok){toast(errText(res.error));return}
+    if(yes) cur.trainingInfo={...(cur.trainingInfo||{}),focus:rq.id};
+    cur.focusReq=null; const L=(clients||[]).find(x=>x.phone===cur.phone); if(L) L.focusReq=null;
+    clientView(); toast(yes?'Approved ✓ Their app switches to '+rq.n:'Declined. They stay on '+focusName(cur.trainingInfo&&cur.trainingInfo.focus));
+  }catch(e){}
+}
 async function setFocus(focus){
-  try{const res=await api('adminUpdate',{phone:cur.phone,training:{focus}}); if(res.ok){toast('Focus saved ✓');cur.trainingInfo={...(cur.trainingInfo||{}),focus}} else toast(errText(res.error))}catch(e){}
+  try{const res=await api('adminUpdate',{phone:cur.phone,training:{focus}}); if(res.ok){toast('Focus saved ✓');cur.trainingInfo={...(cur.trainingInfo||{}),focus};if(cur.focusReq){cur.focusReq=null;const L=(clients||[]).find(x=>x.phone===cur.phone);if(L)L.focusReq=null;clientView()}} else toast(errText(res.error))}catch(e){}
 }
 async function loadFocusList(){
   try{const r=await api('adminGetProgram'); if(r.ok){window.FOCUS_LIST=r.program.focuses.map(f=>({id:f.id,n:f.n,empty:!f.days.some(d=>d.ex.length)})); const el=document.getElementById('trainCard'); if(el&&cur&&!cur.loading) el.innerHTML=trainHtml()}}catch(e){}
