@@ -383,7 +383,7 @@ function progress_(st) {
     const num = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0), den = pts.reduce((a, p) => a + (p[0] - mx) * (p[0] - mx), 0);
     w4 = den ? Math.round(num / den * 7 * 100) / 100 : null;
   }
-  const MEALS = { T: 7, H: 7, R: 5 }, td = +(st.profile && st.profile.days) || 0, dflt = (td * 7 + (7 - td) * 5) / 7;
+  const nm = +(st.profile && st.profile.meals) || 0, MEALS = nm ? { T: nm + 1, H: nm + 1, R: nm } : { T: 7, H: 7, R: 5 }, td = +(st.profile && st.profile.days) || 0, dflt = (td * MEALS.T + (7 - td) * MEALS.R) / 7;
   let done = 0, tot = 0;
   for (let i = 0; i < 7; i++) {
     const l = (st.log || {})[since(i)];
@@ -443,12 +443,13 @@ function adminClient_(req) {
   return { ok: true, client: client };
 }
 
-const PROFILE_KEYS = ['goal', 'sex', 'age', 'weight', 'height', 'bf', 'activity', 'days', 'carbAdj', 'peri'];
+const PROFILE_KEYS = ['goal', 'sex', 'age', 'weight', 'height', 'bf', 'activity', 'days', 'carbAdj', 'peri', 'meals'];
 function cleanProfile_(p) {
   if (!p) return null;
   const o = {};
   PROFILE_KEYS.forEach(k => { if (p[k] !== undefined && p[k] !== null && p[k] !== '') o[k] = p[k]; });
-  ['age', 'weight', 'height', 'days', 'carbAdj', 'peri'].forEach(k => { if (o[k] !== undefined) o[k] = Number(o[k]); });
+  ['age', 'weight', 'height', 'days', 'carbAdj', 'peri', 'meals'].forEach(k => { if (o[k] !== undefined) o[k] = Number(o[k]); });
+  if (o.meals !== undefined && [0, 3, 4, 5].indexOf(o.meals) < 0) delete o.meals;   // meals a day: 0 = standard
   return o;
 }
 // Food choices: { T|H|R: { mealIndex: { P|C|F: food name } } }

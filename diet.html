@@ -367,19 +367,32 @@ function targets(p){
   return {bmr,tdee,T:mk(pro,carb,fat),H:mk(pro,Math.round(carb*(1+SET.hiCarb)),Math.round(fat*(1-SET.hiFat))),R:mk(pro,Math.round(carb*(1-SET.restCarb)),fat)};
 }
 // Pre/post-workout carbs: 0 standard (15% of the day's carbs each), 1 high (20%), 2 max (25%).
-// The extra comes out of meals 1-4 so the day total stays the same. Fat stays at 0 around training.
+// The extra comes out of the other meals so the day total stays the same. Fat stays at 0 around training.
 const PERI=[{pp:.15,m:.15},{pp:.20,m:.125},{pp:.25,m:.10}];
-function carbShare(dayKey,i,base){
-  if(dayKey==='R') return base;
-  const L=PERI[(S.profile&&+S.profile.peri)||0]||PERI[0];
-  return i<4?L.m:(i===4||i===6)?L.pp:base;
+// Meals a day, set by the coach: S.profile.meals = 3, 4 or 5 (empty = standard: 5 on rest days,
+// 4 meals + pre + intra + post on training days). On training days pre- and post-workout count as
+// two of the meals. Each meal keeps its index (idx) so food choices and ticks stay with it:
+// regular meals are 0..R-1, pre 4, intra 5, post 6. Same as diet-pdf.js.
+function mealsFor(dayKey){
+  const n=+(S.profile&&S.profile.meals)||0;
+  if(dayKey==='R'){
+    if(!n) return RMEALS.map((m,i)=>({...m,idx:i}));
+    return RMEALS.slice(0,n).map((m,i)=>({...m,idx:i,s:[1/n,1/n,1/n],i:i===n-1?'🌙':m.i}));
+  }
+  if(!n) return TMEALS.map((m,i)=>({...m,idx:i}));
+  const r=n-2;
+  // protein split evenly over the n meals (none in the intra shake); fat only in regular meals
+  return TMEALS.slice(0,r).map((m,i)=>({...m,idx:i,s:[1/n,.6/r,1/r],i:i===0?'🌅':i===r-1?'🌙':'🍽️'})).concat(TMEALS.slice(4).map((m,j)=>({...m,idx:4+j,s:[j===1?0:1/n,m.s[1],0]})));
 }
+const mealCount=type=>mealsFor(type).length;
+const doneOf=L=>{const ok=mealsFor(L.type).map(m=>m.idx);return L.done.filter(i=>ok.includes(i))};
 function mealPlan(dayKey){
-  const t=targets(S.profile)[dayKey];
-  return DAYS[dayKey].meals.map((m,i)=>{
-    const lv=(S.profile&&+S.profile.peri)||0, L=PERI[lv]||PERI[0];
+  const t=targets(S.profile)[dayKey], meals=mealsFor(dayKey), regular=meals.filter(m=>m.idx<4).length;
+  const lv=(S.profile&&+S.profile.peri)||0, L=PERI[lv]||PERI[0], each=(.9-2*L.pp)/regular;
+  return meals.map(m=>{
+    const i=m.idx;
     // pre/post share what's left after the other meals are rounded, so the day stays on target
-    const C=(dayKey!=='R'&&lv&&(i===4||i===6))?r5((t.C-4*r5(t.C*L.m)-r5(t.C*.10))/2):r5(t.C*carbShare(dayKey,i,m.s[1]));
+    const C=dayKey==='R'?r5(t.C*m.s[1]):i<4?r5(t.C*each):i===5?r5(t.C*.10):lv?r5((t.C-regular*r5(t.C*each)-r5(t.C*.10))/2):r5(t.C*L.pp);
     const g={P:r5(t.P*m.s[0]),C,F:Math.round(t.F*m.s[2])};
     const items=['P','C','F'].map((k,j)=>{
       if(!g[k]) return null;
@@ -387,7 +400,7 @@ function mealPlan(dayKey){
       const f=food(k,name)||FOODS[k][0];
       return {k,f,macro:g[k],grams:r5(g[k]/f.v*100)};
     }).filter(Boolean);
-    return {...m,idx:i,g,kcal:g.P*4+g.C*4+g.F*9,items};
+    return {...m,g,kcal:g.P*4+g.C*4+g.F*9,items};
   });
 }
 // The Today screen can show a past day (up to BACK_DAYS ago) so the client can tick meals they forgot.
@@ -405,12 +418,12 @@ function dayBar(){
   if(past) extra=`<button class="dback" onclick="selDay=null;render()">${tx('Back to today','رجع لليوم')} ↩</button>`;
   else{ // nudge: yesterday was started but not finished
     const y=shiftDay(t,-1), L=S.log[y];
-    if(L&&L.done.length&&!dayComplete(y)){const left=DAYS[L.type].meals.length-L.done.length;extra=`<button class="dmiss" onclick="moveDay(-1)">⏪ ${tx('Yesterday: '+left+' meal'+(left>1?'s':'')+' not ticked. Tap to finish it','البارح: باقي '+left+' وجبات ما تسجلوش. ضغط باش تكملهم')}</button>`}
+    if(L&&L.done.length&&!dayComplete(y)){const left=mealCount(L.type)-doneOf(L).length;extra=`<button class="dmiss" onclick="moveDay(-1)">⏪ ${tx('Yesterday: '+left+' meal'+(left>1?'s':'')+' not ticked. Tap to finish it','البارح: باقي '+left+' وجبات ما تسجلوش. ضغط باش تكملهم')}</button>`}
   }
   return `<div class="dbar ${past?'past':''}">${prev}<div class="dt"><span>${lab}</span><b>${longDate(d)}</b></div>${next}</div>${extra}`;
 }
 function dayLog(d){d=d||today();if(!S.log[d])S.log[d]={type:S.profile&&S.profile.days>0?'T':'R',done:[]};return S.log[d]}
-function dayComplete(d){const L=S.log[d];return L&&L.done.length>=DAYS[L.type].meals.length}
+function dayComplete(d){const L=S.log[d];return L&&doneOf(L).length>=mealCount(L.type)}
 function streak(){let d=today(),n=0;if(!dayComplete(d))d=shiftDay(d,-1);while(dayComplete(d)){n++;d=shiftDay(d,-1)}return n}
 const level=()=>{const l=Math.floor(S.xp/LV_XP);return {i:l,name:L2(LEVELS[Math.min(l,LEVELS.length-1)]),into:S.xp%LV_XP}};
 
@@ -511,7 +524,7 @@ function ring(pct){const R=56,C=2*Math.PI*R;return `<svg width="132" height="132
 function todayView(){
   const D=curDay(), past=D!==today(), L=dayLog(D);const meals=mealPlan(L.type);const t=targets(S.profile)[L.type];
   const eaten={P:0,C:0,F:0,kcal:0};meals.forEach(m=>{if(L.done.includes(m.idx)){eaten.P+=m.g.P;eaten.C+=m.g.C;eaten.F+=m.g.F;eaten.kcal+=m.kcal}});
-  const left=meals.length-L.done.length;
+  const left=meals.length-doneOf(L).length;
   const bar=(k,v,tot)=>`<div class="bar"><div class="lab"><span style="color:${CAT[k].col}">${cl(k)}</span><span>${v} / ${tot} ${G()}</span></div><div class="track" style="background:${CAT[k].bg}"><i style="width:${Math.min(100,v/tot*100)}%;background:${CAT[k].col}"></i></div></div>`;
   const quest=left===0?`<div class="quest" style="background:#E8F9EE"><div class="q-emoji">🏆</div><div>${past?tx('Perfect day! All meals logged.','نهار كامل! الوجبات كاملين تسجلو.'):tx('Perfect day! Streak secured.','نهار كامل! الستريك محفوظ.')}</div><div class="q-x">+50 XP ✓</div></div>`
     :`<div class="quest"><div class="q-emoji">🎯</div><div>${past?tx('Tick the meals you ate that day','سجل الوجبات اللي كليتي داك النهار'):tx('Daily quest: finish all '+meals.length+' meals','مهمة اليوم: كمل '+meals.length+' ديال الوجبات')} <span style="color:#8A6D1F">(${tx(left+' left','باقي '+left)})</span></div><div class="q-x">+50 XP</div></div>`;
@@ -535,18 +548,19 @@ function mealCard(m,L){
 }
 function setType(k){const L=dayLog(curDay());if(L.done.length&&L.type!==k){L.done=[]}L.type=k;save();render()}
 function toggleMeal(i){
-  const D=curDay(), L=dayLog(D);const total=DAYS[L.type].meals.length;
-  const mm=mealPlan(L.type)[i], det=mm.n[0]+': '+mm.items.map(x=>x.grams+'g '+x.f.n).join(', ');
-  if(L.done.includes(i)){L.done=L.done.filter(x=>x!==i);S.xp=Math.max(0,S.xp-10-(L.done.length===total-1?50:0));push({type:'meal-undo',date:D,details:det});render();return}
+  const D=curDay(), L=dayLog(D);const total=mealCount(L.type);
+  const mm=mealPlan(L.type).find(x=>x.idx===i); if(!mm) return;
+  const det=mm.n[0]+': '+mm.items.map(x=>x.grams+'g '+x.f.n).join(', ');
+  if(L.done.includes(i)){L.done=L.done.filter(x=>x!==i);S.xp=Math.max(0,S.xp-10-(doneOf(L).length===total-1?50:0));push({type:'meal-undo',date:D,details:det});render();return}
   L.done.push(i);push({type:'meal',date:D,details:det,kcal:mm.kcal});
-  const all=L.done.length===total;
+  const all=doneOf(L).length===total;
   addXP(all?60:10,all?tx('🏆 Perfect day! +60 XP','🏆 نهار كامل! +60 XP'):'💪 +10 XP');
   unlock('first');
   if(all){confetti(160);unlock('day');const s=streak();if(s>=3)unlock('s3');if(s>=7)unlock('s7');if(s>=30)unlock('s30')}
   render();
 }
 function openSwap(day,idx,k){
-  const m=mealPlan(day)[idx];const it=m.items.find(x=>x.k===k);
+  const m=mealPlan(day).find(x=>x.idx===idx);const it=m.items.find(x=>x.k===k);
   const ov=document.createElement('div');ov.className='ov';ov.onclick=e=>{if(e.target===ov)ov.remove()};
   ov.innerHTML=`<div class="sheet"><div class="grab"></div><h3>${tx('Swap '+cl(k).toLowerCase(),'بدّل '+cl(k))} · ${L2(m.n)}</h3><p class="sub">${tx('You need '+it.macro+' g of '+cl(k).toLowerCase()+'. Grams update automatically.','خاصك '+it.macro+' غ ديال '+cl(k)+'. الغرامات كيتبدلو بوحدهم.')}</p>
   ${FOODS[k].map(f=>`<button class="opt ${f.n===it.f.n?'on':''}" data-n="${f.n}"><div class="e">${f.e}</div><div><b>${fn(f)}</b><span>${tx('Weigh','توزن')} ${fh(f)}</span></div><div class="g">${r5(it.macro/f.v*100)} ${G()}</div></button>`).join('')}</div>`;
@@ -575,7 +589,7 @@ function planView(){
 
 function periCard(){
   const cur=+S.profile.peri||0, opts=[[tx('Standard','عادي'),'15%'],[tx('High','عالي'),'20%'],[tx('Max','ماكس'),'25%']];
-  const m=mealPlan('T'), pre=m[4], post=m[6];
+  const m=mealPlan('T'), pre=m.find(x=>x.idx===4), post=m.find(x=>x.idx===6);
   return `<div class="card"><div style="font-weight:800;font-size:16px">⚡ ${tx('Pre & post-workout carbs','الكارب قبل وبعد التمرين')}</div>
     <div style="color:var(--muted);font-size:12px;font-weight:600;margin:4px 0 10px">${tx('More carbs around training for energy and recovery. Zero fat in these meals. The rest of the day gets a bit less, so the total stays the same.','كارب كثر قبل وبعد التمرين للطاقة والريكوفري. بلا دهون فهاد الوجبات. باقي الوجبات كينقصو شوية باش يبقى المجموع هو هو.')}</div>
     <div class="seg" style="margin:0 0 10px;box-shadow:none;background:var(--bg)">${opts.map((o,i)=>`<button class="${cur===i?'on':''}" onclick="setPeri(${i})">${o[0]} <small style="opacity:.7">${o[1]}</small></button>`).join('')}</div>

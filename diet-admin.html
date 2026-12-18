@@ -204,7 +204,9 @@ const OPTS = {
   goal:['Cut','Bulk','Maintenance','Recomp'], sex:['Male','Female'], bf:['Low','Moderate','High'],
   activity:['Sedentary','Light','Moderate','Very active','Athlete'], days:[0,1,2,3,4,5,6,7]
 };
+// Tickable meals per day type; training days include the intra-workout shake.
 const MEALS = {T:7, H:7, R:5};
+const mealsOf=p=>{const n=+(p&&p.meals)||0;return n?{T:n+1,H:n+1,R:n}:MEALS};
 
 function targets(p){
   const bmr=Math.round(10*p.weight+6.25*p.height-5*p.age+(p.sex==='Male'?5:-161));
@@ -381,6 +383,7 @@ function profileForm(p, prefix){
   const sel=(k,l)=>`<label>${l}<select class="fld" onchange="${prefix}.${k}=${k==='days'?'+this.value':'this.value'};refreshMacros()">${OPTS[k].map(o=>`<option ${String(p[k])===String(o)?'selected':''}>${o}</option>`).join('')}</select></label>`;
   const num=(k,l,step)=>`<label>${l}<input class="fld" type="number" step="${step||1}" value="${p[k]}" oninput="${prefix}.${k}=+this.value;refreshMacros()"></label>`;
   return `<div class="form">${sel('goal','Goal')}${sel('sex','Sex')}${num('age','Age')}${num('height','Height (cm)')}${num('weight','Weight (kg)',0.1)}${sel('bf','Body fat')}${sel('activity','Activity')}${sel('days','Training days / week')}
+    <label class="full">Meals per day<select class="fld" onchange="${prefix}.meals=+this.value;refreshMacros()">${[['Standard: 5 on rest days · 6 on training days (4 + pre & post)',0],['5 meals a day (training days: 3 + pre & post)',5],['4 meals a day (training days: 2 + pre & post)',4],['3 meals a day (training days: 1 + pre & post)',3]].map(([l,v])=>`<option value="${v}" ${(+p.meals||0)===v?'selected':''}>${l}</option>`).join('')}</select></label>
     <label class="full">Pre & post-workout carbs (no fat in these meals)<select class="fld" onchange="${prefix}.peri=+this.value;refreshMacros()">${[['Standard: 15% of daily carbs each',0],['High: 20% each',1],['Max: 25% each',2]].map(([l,v])=>`<option value="${v}" ${(+p.peri||0)===v?'selected':''}>${l}</option>`).join('')}</select></label>
     <label class="full">Carb adjustment (g per day, steps of 25)<input class="fld" type="number" step="25" value="${p.carbAdj||0}" oninput="${prefix}.carbAdj=+this.value;refreshMacros()"></label></div>
     <div id="macros">${macrosHtml(p)}</div>`;
@@ -426,7 +429,7 @@ function clientView(){
           <div class="kpi"><b>${c.streak?'🔥 '+c.streak:'0'}</b><span>Day streak · ${nf(c.perfectDays||0)} perfect days</span></div></div>
           ${c.advice?`<div class="small" style="margin-top:10px"><b>App advice:</b> ${esc(c.advice)}</div>`:''}</div>
         <div class="card"><h2>Weight</h2>${weightChart(c.weights)}</div>
-        <div class="card"><h2>Meals logged — last 35 days</h2>${logStrip(c.log)}</div>
+        <div class="card"><h2>Meals logged — last 35 days</h2>${logStrip(c.log,c.profile)}</div>
         <div class="card"><h2>Activity</h2><div class="feed">${(c.activity||[]).length?c.activity.map(evHtml).join(''):'<div class="muted">No activity yet.</div>'}</div></div>
       </div>
       <div class="col">
@@ -491,9 +494,9 @@ function progressOf(c,N){
   const r=slopeKgWk(win), avg=win.length?win.reduce((a,x)=>a+x[1],0)/win.length:+c.latestWeight||0;
   const weight=weightVerdict(r,avg,goalOf(c)); weight.change=win.length>=2?win[win.length-1][1]-win[0][1]:null;
   // meals: logged meals out of the plan's meals, day by day
-  const td=+((c.profile&&c.profile.days)??c.days)||0, dflt=(td*7+(7-td)*5)/7, by={};
+  const MC=mealsOf(c.profile), td=+((c.profile&&c.profile.days)??c.days)||0, dflt=(td*MC.T+(7-td)*MC.R)/7, by={};
   (c.log||[]).forEach(l=>by[l.date]=l);
-  const mealsIn=(a,b)=>{let done=0,tot=0,full=0;for(let i=a;i<=b;i++){const l=by[dayStr(i)],m=l?(MEALS[l.type]||7):dflt,n=l?Math.min(l.done,m):0;tot+=m;done+=n;if(l&&n>=m)full++}return {pct:tot?Math.round(done/tot*100):0,full}};
+  const mealsIn=(a,b)=>{let done=0,tot=0,full=0;for(let i=a;i<=b;i++){const l=by[dayStr(i)],m=l?(MC[l.type]||MC.T):dflt,n=l?Math.min(l.done,m):0;tot+=m;done+=n;if(l&&n>=m)full++}return {pct:tot?Math.round(done/tot*100):0,full}};
   const mNow=mealsIn(0,span-1), mPrev=joinedAgo>=span*2-1?mealsIn(span,span*2-1):null;
   const meals={s:mNow.pct>=80?'ok':mNow.pct>=50?'warn':'red',v:mNow.pct+'%',
     t:`${mNow.full} complete day${mNow.full===1?'':'s'}${mPrev?` · ${mNow.pct>=mPrev.pct?'up':'down'} from ${mPrev.pct}% before`:''}`,pct:mNow.pct};
@@ -557,14 +560,14 @@ function spark(a){
 }
 function weeklyRows(c,P){
   const W=(c.weights||[]).map(([d,k])=>[d,+k]), by={}; (c.log||[]).forEach(l=>by[l.date]=l);
-  const T=c.tlog||[], td=P.td, dflt=(td*7+(7-td)*5)/7;
+  const T=c.tlog||[], td=P.td, MC=mealsOf(c.profile), dflt=(td*MC.T+(7-td)*MC.R)/7;
   const best={}, prAt={};   // a new best = this session beats every earlier session of that lift
   T.forEach(s=>(s.x||[]).forEach(x=>{const b=Math.max(0,...(x.s||[]).map(st=>e1rm(+st[0],+st[1])));if(!b)return;if(best[x.n]&&b>best[x.n]+0.01)prAt[s.d]=(prAt[s.d]||0)+1;if(!best[x.n]||b>best[x.n])best[x.n]=b}));
   const joinedAgo=c.joined?Math.floor(daysSince(c.joined)):999, rows=[];
   for(let i=0;i<P.N;i++){
     const a=i*7,b=i*7+6; if(a>joinedAgo) break;
     const lo=dayStr(b),hi=dayStr(a), ws=W.filter(x=>x[0]>=lo&&x[0]<=hi);
-    let done=0,tot=0; for(let j=a;j<=Math.min(b,joinedAgo);j++){const l=by[dayStr(j)],m=l?(MEALS[l.type]||7):dflt;tot+=m;done+=l?Math.min(l.done,m):0}
+    let done=0,tot=0; for(let j=a;j<=Math.min(b,joinedAgo);j++){const l=by[dayStr(j)],m=l?(MC[l.type]||MC.T):dflt;tot+=m;done+=l?Math.min(l.done,m):0}
     const wo=T.filter(s=>s.d>=lo&&s.d<=hi), prs=wo.reduce((n,s)=>n+(prAt[s.d]||0),0);
     rows.push({lo,hi,avg:ws.length?ws.reduce((x,y)=>x+y[1],0)/ws.length:null,n:ws.length,meals:tot?Math.round(done/tot*100):0,wo:wo.length,prs});
   }
@@ -649,12 +652,13 @@ function wHover(e){
   tip.textContent=new Date(ws[i][0]+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' · '+ws[i][1]+' kg';
 }
 
-function logStrip(log){
+function logStrip(log,prof){
+  const MC=mealsOf(prof);
   const by={}; (log||[]).forEach(l=>by[l.date]=l);
   const days=[]; for(let i=34;i>=0;i--){const d=new Date(Date.now()-i*DAY);days.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))}
   const col=r=>r>=1?'#9A7B23':r>=.5?'#C9A84C':r>0?'#E8D49A':'#EEF0F4';
   let full=0,some=0;
-  const cells=days.map(d=>{const l=by[d]; const n=l?l.done:0, tot=l?(MEALS[l.type]||7):7, r=n/tot; if(r>=1)full++; else if(n)some++;
+  const cells=days.map(d=>{const l=by[d]; const n=l?l.done:0, tot=l?(MC[l.type]||MC.T):MC.T, r=Math.min(1,n/tot); if(r>=1)full++; else if(n)some++;
     return `<i style="background:${col(r)}" title="${d}: ${n}/${tot} meals${l?' ('+({T:'training',H:'high-carb',R:'rest'}[l.type]||l.type)+' day)':''}"></i>`}).join('');
   return `<div class="small muted">${full} complete days · ${some} partial days</div><div class="strip">${cells}</div>
     <div class="legend"><span><i style="background:#EEF0F4"></i>none</span><span><i style="background:#E8D49A"></i>some</span><span><i style="background:#C9A84C"></i>half+</span><span><i style="background:#9A7B23"></i>all meals</span><span class="sp"></span><span>${days[0].slice(5)} → today</span></div>`;
@@ -675,13 +679,12 @@ function foodsHtml(){
   if(!edit) return '';
   const p={...edit,days:+edit.days||0,carbAdj:+edit.carbAdj||0};
   if(foodDay==='T'&&!p.days) foodDay='R';
-  const meals=foodDay==='T'?DietPdf.TMEALS:DietPdf.RMEALS;
   let plan=[]; try{plan=DietPdf.dayPlan(p,foodDraft,foodDay)}catch(e){}
   const names={P:'PRO',C:'CHO',F:'FAT'};
-  const body=plan.map((pm,i)=>{
+  const body=plan.map(pm=>{const i=pm.m.idx;
     const rows=pm.rows.filter(r=>!r.or);
-    return `<div class="fd-meal"><div class="mh">${esc(meals[i].n[0])}<span>${pm.kcal} kcal</span></div>
-      ${rows.map(r=>{const k=r.k, def=meals[i].d[['P','C','F'].indexOf(k)], chosen=pickOf(foodDraft,foodDay,i,k)||def;
+    return `<div class="fd-meal"><div class="mh">${esc(pm.m.n[0])}<span>${pm.kcal} kcal</span></div>
+      ${rows.map(r=>{const k=r.k, def=pm.m.d[['P','C','F'].indexOf(k)], chosen=pickOf(foodDraft,foodDay,i,k)||def;
         return `<div class="fd-row"><div class="k k${k}">${names[k]}</div>
           <select class="fld ${chosen!==def?'chg':''}" onchange="setFood(${i},'${k}',this.value)">${DietPdf.FOODS[k].map(f=>`<option value="${esc(f.n)}" ${f.n===chosen?'selected':''}>${esc(f.n)}</option>`).join('')}</select>
           <div class="g">${r.g} ${r.f.unit==='ML'?'ml':'g'}</div></div>`}).join('')}</div>`}).join('');

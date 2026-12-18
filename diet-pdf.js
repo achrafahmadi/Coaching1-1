@@ -77,7 +77,30 @@
   const r5 = x => Math.round(x / 5) * 5;
   // Pre/post-workout carb level, same as diet.html.
   const PERI = [{pp:.15,m:.15},{pp:.20,m:.125},{pp:.25,m:.10}];
-  const carbShare = (p, i, base) => { const L = PERI[+p.peri || 0] || PERI[0]; return i < 4 ? L.m : (i === 4 || i === 6) ? L.pp : base; };
+  // Meals a day, set by the coach: profile.meals = 3, 4 or 5 (empty = standard: 5 on rest days,
+  // 4 meals + pre + intra + post on training days). On training days pre- and post-workout count
+  // as two of the meals. Each meal keeps its index (idx) so food choices and ticks stay with it:
+  // regular meals are 0..R-1, pre 4, intra 5, post 6.
+  function mealsFor(key, n) {
+    n = +n || 0;
+    if (key === 'R') {
+      if (!n) return RMEALS.map((m, i) => ({...m, idx: i}));
+      return RMEALS.slice(0, n).map((m, i) => ({...m, idx: i, s: [1/n, 1/n, 1/n]}));
+    }
+    if (!n) return TMEALS.map((m, i) => ({...m, idx: i}));
+    const r = n - 2;
+    // protein split evenly over the n meals (none in the intra shake); fat only in regular meals
+    return TMEALS.slice(0, r).map((m, i) => ({...m, idx: i, s: [1/n, .6/r, 1/r]}))
+      .concat(TMEALS.slice(4).map((m, j) => ({...m, idx: 4 + j, s: [j === 1 ? 0 : 1/n, m.s[1], 0]})));
+  }
+  const mealCount = (key, n) => mealsFor(key === 'R' ? 'R' : 'T', n).length;
+  // Carbs for one meal on a training/high day: regular meals share what pre, intra and post leave.
+  function carbG(t, p, m, regular) {
+    const lv = +p.peri || 0, L = PERI[lv] || PERI[0], each = (.9 - 2*L.pp) / regular;
+    if (m.idx < 4) return r5(t.C * each);
+    if (m.idx === 5) return r5(t.C * .10);
+    return lv ? r5((t.C - regular*r5(t.C*each) - r5(t.C*.10)) / 2) : r5(t.C * L.pp);
+  }
   const r1 = x => Math.round(x * 10) / 10;
   const food = (k, n) => FOODS[k].find(f => f.n === n) || FOODS[k][0];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -99,15 +122,13 @@
     return {f, k, g, macro, kcal: macro * (k === 'F' ? 9 : 4)};
   }
   function dayPlan(profile, choices, key) {
-    const t = targets(profile)[key], meals = key === 'T' ? TMEALS : RMEALS;
-    return meals.map((m, i) => {
-      const rows = [];
+    const t = targets(profile)[key], meals = mealsFor(key, profile.meals), regular = meals.filter(m => m.idx < 4).length;
+    return meals.map(m => {
+      const i = m.idx, rows = [];
       ['P','C','F'].forEach((k, j) => {
-        const share = (k === 'C' && key !== 'R') ? carbShare(profile, i, m.s[1]) : m.s[j];
-        const lv = +profile.peri || 0, L = PERI[lv] || PERI[0];
         const macro = k === 'F' ? Math.round(t.F*m.s[2])
-          : (k === 'C' && key !== 'R' && lv && (i === 4 || i === 6)) ? r5((t.C - 4*r5(t.C*L.m) - r5(t.C*.10)) / 2)
-          : r5(t[k]*share);
+          : (k === 'C' && key !== 'R') ? carbG(t, profile, m, regular)
+          : r5(t[k]*m.s[j]);
         if (!macro) return;
         const name = (choices && choices[key] && choices[key][i] && choices[key][i][k]) || m.d[j];
         const main = line(food(k, name), k, macro);
@@ -213,5 +234,5 @@
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
   }
 
-  window.DietPdf = { planHtml, openPlanPdf, dayPlan, targets, FOODS, TMEALS, RMEALS };
+  window.DietPdf = { planHtml, openPlanPdf, dayPlan, targets, FOODS, TMEALS, RMEALS, mealsFor, mealCount };
 })();
