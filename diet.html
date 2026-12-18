@@ -48,6 +48,15 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 .xpbar i{display:block;height:100%;background:var(--gold);border-radius:99px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
 
 /* ---------- day switch ---------- */
+.dbar{display:flex;align-items:center;gap:8px;margin:14px 20px 0;background:#fff;border-radius:16px;padding:6px;box-shadow:var(--shadow)}
+.dbar .arr{width:40px;height:40px;border-radius:12px;background:var(--bg);font-size:20px;font-weight:800;color:var(--navy)}
+.dbar .arr:disabled{opacity:.25}
+.dbar .dt{flex:1;text-align:center;line-height:1.25}
+.dbar .dt b{display:block;font-size:15px}
+.dbar .dt span{font-size:12px;color:var(--muted);font-weight:700}
+.dbar.past{background:var(--gold-l);box-shadow:0 0 0 2px var(--gold) inset}
+.dback{display:block;margin:8px 20px 0;padding:10px;border-radius:12px;background:var(--navy);color:#fff;font-weight:800;font-size:13px;width:calc(100% - 40px)}
+.dmiss{display:block;margin:8px 20px 0;padding:9px 12px;border-radius:12px;background:var(--gold-l);color:#7A5C12;font-weight:700;font-size:12.5px;width:calc(100% - 40px);text-align:start}
 .seg{display:flex;background:#fff;margin:14px 20px;border-radius:16px;padding:5px;box-shadow:var(--shadow)}
 .seg button{flex:1;padding:11px 4px;border-radius:12px;font-weight:700;font-size:13px;color:var(--muted);transition:.2s}
 .seg button.on{background:var(--navy);color:#fff}
@@ -381,6 +390,25 @@ function mealPlan(dayKey){
     return {...m,idx:i,g,kcal:g.P*4+g.C*4+g.F*9,items};
   });
 }
+// The Today screen can show a past day (up to BACK_DAYS ago) so the client can tick meals they forgot.
+const BACK_DAYS=7;
+let selDay=null;   // null = today
+const curDay=()=>{const t=today();if(!selDay||selDay>=t||selDay<shiftDay(t,-BACK_DAYS))selDay=null;return selDay||t};
+function moveDay(n){const t=today();let d=shiftDay(curDay(),n);if(d>=t)d=null;else if(d<shiftDay(t,-BACK_DAYS))return;selDay=d;render()}
+function longDate(d){return new Date(d+'T12:00:00').toLocaleDateString(AR()?'ar-MA':'en-GB',{weekday:'long',day:'numeric',month:'long'})}
+function dayBar(){
+  const t=today(), d=curDay(), past=d!==t, n=Math.round((new Date(t+'T12:00:00')-new Date(d+'T12:00:00'))/864e5);
+  const lab=!past?tx('Today','اليوم'):n===1?tx('Yesterday','البارح'):tx(n+' days ago','قبل '+n+' أيام');
+  const prev=`<button class="arr" aria-label="${tx('Previous day','النهار اللي قبل')}" onclick="moveDay(-1)" ${n>=BACK_DAYS?'disabled':''}>${AR()?'›':'‹'}</button>`;
+  const next=`<button class="arr" aria-label="${tx('Next day','النهار اللي بعد')}" onclick="moveDay(1)" ${past?'':'disabled'}>${AR()?'‹':'›'}</button>`;
+  let extra='';
+  if(past) extra=`<button class="dback" onclick="selDay=null;render()">${tx('Back to today','رجع لليوم')} ↩</button>`;
+  else{ // nudge: yesterday was started but not finished
+    const y=shiftDay(t,-1), L=S.log[y];
+    if(L&&L.done.length&&!dayComplete(y)){const left=DAYS[L.type].meals.length-L.done.length;extra=`<button class="dmiss" onclick="moveDay(-1)">⏪ ${tx('Yesterday: '+left+' meal'+(left>1?'s':'')+' not ticked. Tap to finish it','البارح: باقي '+left+' وجبات ما تسجلوش. ضغط باش تكملهم')}</button>`}
+  }
+  return `<div class="dbar ${past?'past':''}">${prev}<div class="dt"><span>${lab}</span><b>${longDate(d)}</b></div>${next}</div>${extra}`;
+}
 function dayLog(d){d=d||today();if(!S.log[d])S.log[d]={type:S.profile&&S.profile.days>0?'T':'R',done:[]};return S.log[d]}
 function dayComplete(d){const L=S.log[d];return L&&L.done.length>=DAYS[L.type].meals.length}
 function streak(){let d=today(),n=0;if(!dayComplete(d))d=shiftDay(d,-1);while(dayComplete(d)){n++;d=shiftDay(d,-1)}return n}
@@ -481,18 +509,18 @@ function header(){
 function ring(pct){const R=56,C=2*Math.PI*R;return `<svg width="132" height="132"><circle cx="66" cy="66" r="${R}" stroke="#EEF0F5" stroke-width="13" fill="none"/><circle cx="66" cy="66" r="${R}" stroke="var(--gold)" stroke-width="13" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-Math.min(1,pct))}" style="transition:stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)"/></svg>`}
 
 function todayView(){
-  const L=dayLog();const meals=mealPlan(L.type);const t=targets(S.profile)[L.type];
+  const D=curDay(), past=D!==today(), L=dayLog(D);const meals=mealPlan(L.type);const t=targets(S.profile)[L.type];
   const eaten={P:0,C:0,F:0,kcal:0};meals.forEach(m=>{if(L.done.includes(m.idx)){eaten.P+=m.g.P;eaten.C+=m.g.C;eaten.F+=m.g.F;eaten.kcal+=m.kcal}});
   const left=meals.length-L.done.length;
   const bar=(k,v,tot)=>`<div class="bar"><div class="lab"><span style="color:${CAT[k].col}">${cl(k)}</span><span>${v} / ${tot} ${G()}</span></div><div class="track" style="background:${CAT[k].bg}"><i style="width:${Math.min(100,v/tot*100)}%;background:${CAT[k].col}"></i></div></div>`;
-  const quest=left===0?`<div class="quest" style="background:#E8F9EE"><div class="q-emoji">🏆</div><div>${tx('Perfect day! Streak secured.','نهار كامل! الستريك محفوظ.')}</div><div class="q-x">+50 XP ✓</div></div>`
-    :`<div class="quest"><div class="q-emoji">🎯</div><div>${tx('Daily quest: finish all '+meals.length+' meals','مهمة اليوم: كمل '+meals.length+' ديال الوجبات')} <span style="color:#8A6D1F">(${tx(left+' left','باقي '+left)})</span></div><div class="q-x">+50 XP</div></div>`;
-  return header()+`
+  const quest=left===0?`<div class="quest" style="background:#E8F9EE"><div class="q-emoji">🏆</div><div>${past?tx('Perfect day! All meals logged.','نهار كامل! الوجبات كاملين تسجلو.'):tx('Perfect day! Streak secured.','نهار كامل! الستريك محفوظ.')}</div><div class="q-x">+50 XP ✓</div></div>`
+    :`<div class="quest"><div class="q-emoji">🎯</div><div>${past?tx('Tick the meals you ate that day','سجل الوجبات اللي كليتي داك النهار'):tx('Daily quest: finish all '+meals.length+' meals','مهمة اليوم: كمل '+meals.length+' ديال الوجبات')} <span style="color:#8A6D1F">(${tx(left+' left','باقي '+left)})</span></div><div class="q-x">+50 XP</div></div>`;
+  return header()+dayBar()+`
   <div class="seg">${Object.entries(DAYS).map(([k,d])=>`<button class="${L.type===k?'on':''}" onclick="setType('${k}')">${d.e} ${L2(d.lab)}</button>`).join('')}</div>
   <div class="card"><div class="ringwrap"><div class="ring">${ring(eaten.kcal/t.kcal)}<div class="center"><div><div class="big">${nf(eaten.kcal)}</div><div class="small">${tx('of','من')} ${nf(t.kcal)} ${KC()}</div></div></div></div>
     <div class="bars">${bar('P',eaten.P,t.P)}${bar('C',eaten.C,t.C)}${bar('F',eaten.F,t.F)}</div></div></div>
   ${quest}
-  <div class="h2">${tx("Today's meals",'وجبات اليوم')} <small>${tx('Tap a food to swap it','ضغط على الماكلة باش تبدلها')}</small></div>
+  <div class="h2">${past?tx('Meals that day','وجبات داك النهار'):tx("Today's meals",'وجبات اليوم')} <small>${tx('Tap a food to swap it','ضغط على الماكلة باش تبدلها')}</small></div>
   ${meals.map(m=>mealCard(m,L)).join('')}
   ${L.type==='H'?`<div class="note" style="margin:0 20px 14px">🚀 ${tx('<b>High day:</b> up to half your carbs can come from fast, zero-fat carbs — dates, honey, juice, khobz. Optional cheat meal replaces your post-workout meal.','<b>نهار الكارب:</b> تقدر تاخد حتى نص الكارب من حوايج سريعة وبلا دهون — التمر، العسل، العصير، الخبز. وجبة الشيت (اختيارية) كتعوض وجبة بعد التمرين.')}</div>`:''}
   ${upsellCard()}
@@ -505,12 +533,12 @@ function mealCard(m,L){
     ${m.intra?`<div class="extra">+ 10 ${G()} EAAs</div>`:''}
     <div class="meal-foot"><button class="done-btn" onclick="toggleMeal(${m.idx})">${done?tx('Done ✓ (tap to undo)','تمّ ✓ (ضغط باش ترجع)'):tx('I ate this ✓','كليت هادي ✓')}</button></div></div>`;
 }
-function setType(k){const L=dayLog();if(L.done.length&&L.type!==k){L.done=[]}L.type=k;save();render()}
+function setType(k){const L=dayLog(curDay());if(L.done.length&&L.type!==k){L.done=[]}L.type=k;save();render()}
 function toggleMeal(i){
-  const L=dayLog();const total=DAYS[L.type].meals.length;
+  const D=curDay(), L=dayLog(D);const total=DAYS[L.type].meals.length;
   const mm=mealPlan(L.type)[i], det=mm.n[0]+': '+mm.items.map(x=>x.grams+'g '+x.f.n).join(', ');
-  if(L.done.includes(i)){L.done=L.done.filter(x=>x!==i);S.xp=Math.max(0,S.xp-10-(L.done.length===total-1?50:0));push({type:'meal-undo',date:today(),details:det});render();return}
-  L.done.push(i);push({type:'meal',date:today(),details:det,kcal:mm.kcal});
+  if(L.done.includes(i)){L.done=L.done.filter(x=>x!==i);S.xp=Math.max(0,S.xp-10-(L.done.length===total-1?50:0));push({type:'meal-undo',date:D,details:det});render();return}
+  L.done.push(i);push({type:'meal',date:D,details:det,kcal:mm.kcal});
   const all=L.done.length===total;
   addXP(all?60:10,all?tx('🏆 Perfect day! +60 XP','🏆 نهار كامل! +60 XP'):'💪 +10 XP');
   unlock('first');
@@ -753,7 +781,7 @@ function render(){
   setTimeout(maybeUpsell,0);
   R.innerHTML=`<div class="app">${V}</div><nav class="nav">${tabs.map(([k,i,l])=>`<button class="${view===k?'on':''}" onclick="go('${k}')"><span class="ni">${i}</span>${l}</button>`).join('')}</nav>`;
 }
-function go(v){view=v;wDraft=null;if(v==='train')tDay=null;render();scrollTo({top:0,behavior:'smooth'})}
+function go(v){view=v;wDraft=null;if(v==='train')tDay=null;if(v==='today')selDay=null;render();scrollTo({top:0,behavior:'smooth'})}
 
 
 
@@ -859,7 +887,9 @@ function askNewPin(){
   setTimeout(()=>inp.focus(),300);
 }
 window.addEventListener('online',retrySync);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)retrySync()});
+// After midnight the app rolls to the new day when it's opened again.
+let shownDay=today();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return; retrySync(); if(today()!==shownDay){shownDay=today(); if(view==='today'&&!document.querySelector('.ov')) render()}});
 setInterval(retrySync,60000);
 if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) navigator.serviceWorker.register('/diet-sw.js',{scope:'/diet'}).catch(()=>{});
 
