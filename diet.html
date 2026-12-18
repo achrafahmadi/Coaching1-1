@@ -673,8 +673,8 @@ function trainView(){
   const lastDone=id=>{for(let i=L.length-1;i>=0;i--)if(L[i].day===id)return L[i].d;return null};
   const bests=Object.entries(S.tbest||{}).sort((a,b)=>b[1].v-a[1].v).slice(0,6);
   return `<div class="top"><div><div class="brand">${tx('TRAINING','التمرين')}</div><div class="hello">${esc(p.name)}</div></div>${langBtn()}</div>
-  <div class="quest">📅 ${tx('Week','السيمانة')} ${wk} · 🎯 <span dir="ltr">${esc(p.focus||'')}</span></div>
-  ${wk%15===0?`<div class="quest" style="background:#e8f5ee">😴 ${tx('Week 15 is a rest week: no training, recover and come back stronger next week.','السيمانة 15 راحة: بلا تمرين، ريّح ورجع أقوى السيمانة الجاية.')}</div>`:''}
+  <div class="quest">📅 ${tx('Week','السيمانة')} ${wk}${p.focus?` · 🎯 <span dir="ltr">${esc(p.focus)}</span>`:''}</div>
+  ${!p.own&&wk%15===0?`<div class="quest" style="background:#e8f5ee">😴 ${tx('Week 15 is a rest week: no training, recover and come back stronger next week.','السيمانة 15 راحة: بلا تمرين، ريّح ورجع أقوى السيمانة الجاية.')}</div>`:''}
   ${fs.length>1?`<div class="h2" style="margin-top:6px">${tx('Muscle focus','العضلات اللي مركز عليها')}</div>
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 20px ${S.training.req?6:14}px">${fs.map(f=>`<button class="chip" style="${f.id===S.training.focus?'background:var(--navy);color:#fff':f.id===S.training.req?'background:var(--gold-l,#f6ecd2);border:1.5px dashed var(--gold)':''}" onclick="pickFocus('${esc(f.id)}')" dir="ltr">${f.id===S.training.req?'⏳ ':''}${esc(f.n)}</button>`).join('')}</div>
   ${S.training.req?`<div class="small" style="margin:0 20px 14px;color:var(--muted)">⏳ ${tx('Waiting for Achraf to approve the switch to','كنتسناو أشرف يوافق على التبديل لـ')} <b dir="ltr">${esc(S.training.reqN||'')}</b>. <a href="#" onclick="event.preventDefault();cancelFocusAsk()">${tx('Cancel','لغي')}</a></div>`:`<div class="small" style="margin:-8px 20px 14px;color:var(--muted)">${tx('To change focus, tap one: Achraf approves it first.','باش تبدل، ضغط على وحدة: أشرف خاصو يوافق الأول.')}</div>`}`:''}
@@ -850,7 +850,7 @@ async function flush(){
       syncQueue.shift(); saveQ();
       if(res.coachUpdate){ applyCoachUpdate(res.coachUpdate); syncQueue.push(null); }
       if('training' in res){ const was=JSON.stringify(S.training||null), now=JSON.stringify(res.training||null);
-        if(was!==now){ const turnedOn=!S.training&&res.training; if(S.training&&res.training&&S.training.focus!==res.training.focus){delete S.tdraft;tDay=null;setTimeout(()=>toast(tx('✅ Achraf approved: ','✅ أشرف وافق: ')+res.training.prog.focus),300)}
+        if(was!==now){ const turnedOn=!S.training&&res.training; if(S.training&&res.training&&S.training.focus!==res.training.focus){delete S.tdraft;tDay=null;const ap=S.training.req===res.training.focus, nm=res.training.prog.focus||res.training.prog.name; setTimeout(()=>toast(ap?tx('✅ Achraf approved: ','✅ أشرف وافق: ')+nm:'🏋️ '+tx('New program: ','برنامج جديد: ')+nm),300)}
           else if(S.training&&S.training.req&&res.training&&!res.training.req&&!S.focusAsk) setTimeout(()=>toast(tx('Achraf kept your current focus','أشرف خلاك على نفس التركيز')),300);
           S.training=res.training||null; save(); render();
           if(turnedOn) setTimeout(()=>toast(tx('🏋️ Achraf unlocked your training program','🏋️ أشرف فتح ليك برنامج التمارين')),400); } }

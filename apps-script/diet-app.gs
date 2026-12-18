@@ -237,7 +237,7 @@ function sync_(req) {
     const tr = req.state.training;
     if (req.setFocus && tr && tr.on) {
       const t2 = Object.assign({}, tr);
-      const f = (program_().focuses || []).find(x => x.id === req.setFocus && hasEx_(x));
+      const f = (program_().focuses || []).find(x => x.id === req.setFocus && !x.priv && hasEx_(x));
       if (f && f.id !== tr.focus) {
         if (tr.req !== f.id) {
           t2.req = f.id; t2.reqN = f.n; t2.reqAt = today_();
@@ -743,8 +743,40 @@ const DEFAULT_PROGRAM = {
         X_("Incline Bench Press (Dumbbell)", 2, '6-10', '7-10', "1 second hold in the stretched position", '6Oa_GPkz8QQ'),
         X_("Neutral Grip Lat Pulldown", 2, '6-10', '7-10', "1 second hold in the stretched position", 'KgZqDuNx7rI'),
         X_("Tricep Extension (Cable)", 2, '10-15', '10', "Position: on knees. 1 second hold in the stretched position", '38lXlNqTRbU'),
-        X_("Hammer Curl (Cable)", 2, '10-15', '10', "Position: facing away. 1 second hold in the stretched position", 'Bx4A5FYZfAU')] }] }
-
+        X_("Hammer Curl (Cable)", 2, '10-15', '10', "Position: facing away. 1 second hold in the stretched position", 'Bx4A5FYZfAU')] }] },
+    // Private programs (priv): only clients the coach assigns get them, with their own name and notes.
+    { id: 'saad', n: 'SAAD program', priv: true,
+      notes: 'Train 6 days a week: Day 1, Day 2, Day 3, then repeat Day 1, Day 2, Day 3.\nStart each exercise at a weight you can do with good form at the bottom of the rep range. When you hit the top of the range on all sets, add a little weight.\nRPE: 10 = no reps left in the tank, 9 = 1 left, 8 = 2 left, 7 = 3 left.',
+      days: [
+      { id: 'S1', n: 'Day 1', ex: [
+        X_("Incline Dumbbell Chest Press", 3, '10-15', '7-10', '', '6Oa_GPkz8QQ'),
+        X_("Dumbbell Chest Press", 3, '10-15', '7-10', '', 'hm_TrCkhJgo'),
+        X_("Hammer Curls", 3, '6-10', '10'),
+        X_("Curls", 3, '6-10', '7-10'),
+        X_("Forearm Curls", 2, '10-15', '7-10'),
+        X_("Palms-Down Wrist Curls", 2, '10-15', '7-10'),
+        X_("Lateral Raises", 3, '10-15', '7-10', '', 'Y29xKcze8Ik'),
+        X_("Dumbbell Shoulder Press", 3, '10-15', '7-10'),
+        X_("Rear Delt Cable Pull", 3, '10-15', '7-10'),
+        X_("Triceps Pushdowns", 3, '10-15', '7-10'),
+        X_("Overhead Triceps Extension", 3, '10-15', '7-10')] },
+      { id: 'S2', n: 'Day 2', ex: [
+        X_("Barbell Row", 3, '6-10', '7-10'),
+        X_("Lat Pulldown", 3, '10-15', '7-10'),
+        X_("Hammer Curls", 3, '6-10', '10'),
+        X_("Curls", 3, '6-10', '7-10'),
+        X_("Forearm Curls", 2, '10-15', '7-10'),
+        X_("Palms-Down Wrist Curls", 2, '10-15', '7-10'),
+        X_("Lateral Raises", 3, '10-15', '7-10', '', 'Y29xKcze8Ik'),
+        X_("Dumbbell Shoulder Press", 3, '10-15', '7-10'),
+        X_("Rear Delt Cable Pull", 3, '10-15', '7-10'),
+        X_("Triceps Pushdowns", 3, '10-15', '7-10'),
+        X_("Overhead Triceps Extension", 3, '10-15', '7-10')] },
+      { id: 'S3', n: 'Day 3', ex: [
+        X_("Hack Squat", 3, '10-15', '7-10'),
+        X_("Leg Extension", 3, '10-15', '7-10', '', 'tRWzcZ5cnNc'),
+        X_("Seated Hamstring Curl", 3, '10-15', '7-10', '', '_tDFqltIZaA'),
+        X_("Calf Raises", 3, '10-15', '7-10', '', '2SOQbnSJSbo')] }] }
   ]
 };
 // One Sheets cell holds at most 50,000 characters. Keep a full 15-week program of workouts,
@@ -763,22 +795,28 @@ function program_() {
   const P = PropertiesService.getScriptProperties();
   const meta = parseState_(P.getProperty('PROGRAM2_META'));
   if (!meta) return DEFAULT_PROGRAM;
-  return { name: meta.name, notes: meta.notes,
-    focuses: (meta.focuses || []).map(f => parseState_(P.getProperty('PROGRAM2_F_' + f.id)) || { id: f.id, n: f.n, days: [] }) };
+  const focuses = (meta.focuses || []).map(f => parseState_(P.getProperty('PROGRAM2_F_' + f.id)) || { id: f.id, n: f.n, priv: !!f.priv, days: [] });
+  // Private programs added to the code after the coach first saved the program still show up.
+  DEFAULT_PROGRAM.focuses.forEach(f => { if (f.priv && !focuses.some(x => x.id === f.id) && (meta.dropped || []).indexOf(f.id) < 0) focuses.push(f); });
+  return { name: meta.name, notes: meta.notes, focuses: focuses };
 }
 const hasEx_ = f => f && (f.days || []).some(d => d.ex && d.ex.length);
 function focusOf_(prog, id) {
   const fs = prog.focuses || [];
-  return fs.find(f => f.id === id && hasEx_(f)) || fs.find(hasEx_) || fs[0] || null;
+  return fs.find(f => f.id === id && hasEx_(f)) || fs.find(f => !f.priv && hasEx_(f)) || fs[0] || null;
 }
 function trainingOut_(st) {
   const t = st && st.training;
   if (!t || !t.on) return null;
   const prog = program_(), f = focusOf_(prog, t.focus);
   if (!f) return null;
+  const days = f.days.filter(d => d.ex && d.ex.length);
+  // A private program stands on its own: its own name and notes, no focus choices.
+  if (f.priv) return { on: true, start: t.start || '', focus: f.id, req: '', reqN: '', focuses: [],
+    prog: { name: f.n, notes: f.notes || '', focus: '', own: true, days: days } };
   return { on: true, start: t.start || '', focus: f.id, req: t.req || '', reqN: t.reqN || '',
-    focuses: (prog.focuses || []).filter(hasEx_).map(x => ({ id: x.id, n: x.n })),
-    prog: { name: prog.name, notes: prog.notes, focus: f.n, days: f.days.filter(d => d.ex && d.ex.length) } };
+    focuses: (prog.focuses || []).filter(x => !x.priv && hasEx_(x)).map(x => ({ id: x.id, n: x.n })),
+    prog: { name: prog.name, notes: prog.notes, focus: f.n, days: days } };
 }
 function cleanDays_(days) {
   const str = (v, n) => String(v == null ? '' : v).slice(0, n);
@@ -796,14 +834,17 @@ function adminSaveProgram_(req) {
   const P = PropertiesService.getScriptProperties();
   const meta = { name: str(p.name, 80) || 'Program', notes: str(p.notes, 1500), focuses: [] };
   const out = [];
-  for (let i = 0; i < Math.min(8, p.focuses.length); i++) {
+  for (let i = 0; i < Math.min(12, p.focuses.length); i++) {
     const f = p.focuses[i];
     const id = str(f.id, 12).replace(/[^\w-]/g, '') || ('f' + i);
     const clean = { id: id, n: str(f.n, 40) || 'Focus', days: cleanDays_(f.days) };
+    if (f.priv) { clean.priv = true; clean.notes = str(f.notes, 1500); }
     const s = JSON.stringify(clean);
     if (s.length > 8500) return { ok: false, error: 'program_too_big' };
-    out.push([id, s]); meta.focuses.push({ id: id, n: clean.n });
+    out.push([id, s]); meta.focuses.push({ id: id, n: clean.n, priv: !!clean.priv });
   }
+  // Remember private programs the coach removed, so they don't come back from the defaults.
+  meta.dropped = DEFAULT_PROGRAM.focuses.filter(f => f.priv && !meta.focuses.some(x => x.id === f.id)).map(f => f.id);
   out.forEach(x => P.setProperty('PROGRAM2_F_' + x[0], x[1]));
   P.setProperty('PROGRAM2_META', JSON.stringify(meta));
   logActivity_('', 'Coach', 'coach', '', 'Coach updated the training program');
