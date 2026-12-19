@@ -92,6 +92,28 @@ def en_plans(src, t):
                           '"a2": "3 months for a clear transformation. 6 months for a full transformation you keep, our most popular, at the lowest monthly price."')]:
             t = _sub(t, old, new)
         t = _sub(t, '</style>', '.plans .cards{max-width:820px;margin-inline:auto}\n</style>')
+    # English site only: Skool is a separate option, $947 one-time for 6 months of coaching
+    if src == 'index.html':
+        for old, new in [('"27$": ["$49"', '"27$": ["$947"'),
+                         ('"27$ / شهر": ["$49 / month"', '"27$ / شهر": ["$947 one-time"'),
+                         ('"27$ فالشهر ←": ["$49 / month →"', '"27$ فالشهر ←": ["$947 one-time →"'),
+                         ('["TRT videos and community · at your own pace"', '["6 months of coaching · one payment"'),
+                         ('["Educational TRT videos and a community of men like you. Learn at your own pace."',
+                          '["6 months of coaching inside the Skool community, with the TRT video courses and men like you. One payment, no monthly fee."'),
+                         ('["Your budget is tight right now"', '["You prefer to pay once for 6 months"')]:
+            t = _sub(t, old, new)
+        t = _sub(t, '<div class="price">27$ <small>فالشهر</small></div>', '<div class="price">27$ <small>one-time · 6 months</small></div>')
+        t = _sub(t, '<li class="no">ما فيهش متابعة شخصية معايا</li>', '')
+        # no Arabic client feedback videos on the English site
+        t = _sub(t, r'<section style="padding-top:40px"><div class="wrap"><span class="k">فيدباك ديال TRT</span>.*?</section>\s*', '', regex=True)
+    else:
+        for old, new in [('"sk_h": "Or start on your own on Skool"', '"sk_h": "Or join the 6-month coaching on Skool"'),
+                         ('"v_p": "A Skool community with educational video courses about TRT, so you learn at your own pace."',
+                          '"v_p": "6 months of coaching inside the Skool community, with the TRT video courses. One payment, no monthly fee."'),
+                         ('"v_price": "$49 per month"', '"v_price": "$947 one-time · 6 months"')]:
+            t = _sub(t, old, new)
+        t = _sub(t, r'<div class="fbv reveal"><h3 data-i="fb_h"></h3><div class="fbrow">.*?</video></div></div>', '', regex=True)
+
     # English site only: payment by bank transfer, card through Stripe, or PayPal
     line = 'Payment: bank transfer, card (Visa, Mastercard, Apple Pay, Google Pay) or PayPal.'
     faq = 'Bank transfer, card through Stripe (Visa, Mastercard, Apple Pay, Google Pay) or PayPal.'
