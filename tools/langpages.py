@@ -106,6 +106,14 @@ def en_plans(src, t):
                          ('["Your budget is tight right now"', '["You prefer to pay once for 6 months"')]:
             t = _sub(t, old, new)
         t = _sub(t, '<div class="price">27$ <small>فالشهر</small></div>', '<div class="price">27$ <small>one-time · 6 months</small></div>')
+        t = _sub(t, '<img src="/files/home/card-skool.jpg" width="700" height="391"', '<img src="/files/home/card-skool-en.jpg" width="700" height="395"')
+        # hero: Achraf's own before / after
+        t = _sub(t, r'<div class="bgph ba2"><div><img src="/files/home/result1-before.jpg" alt="[^"]*"',
+                    '<div class="bgph ba2"><div><img src="/files/home/hero-en-before.jpg" alt="Before"', regex=True)
+        t = _sub(t, r'<div><img src="/files/home/result1-after.jpg" alt="[^"]*" width="520" height="924" fetchpriority="high">',
+                    '<div><img src="/files/home/hero-en-after.jpg" alt="After" width="520" height="924" fetchpriority="high">', regex=True)
+        t = _sub(t, 'rel="preload" as="image" href="/files/home/result1-before.jpg"', 'rel="preload" as="image" href="/files/home/hero-en-before.jpg"')
+        t = _sub(t, 'rel="preload" as="image" href="/files/home/result1-after.jpg"', 'rel="preload" as="image" href="/files/home/hero-en-after.jpg"')
         t = _sub(t, '<li class="no">ما فيهش متابعة شخصية معايا</li>', '')
         # feedback videos: keep the two English ones (Luca's without the Arabic title), drop the Darija one
         t = _sub(t, r'<div class="vd" role="button" tabindex="0" data-v="/files/feedback-trt-3.mp4">.*?</div>', '', regex=True)
@@ -131,6 +139,8 @@ def en_plans(src, t):
                           '"v_p": "6 months of coaching inside the Skool community, with the TRT video courses. One payment, no monthly fee."'),
                          ('"v_price": "$49 per month"', '"v_price": "$947 one-time · 6 months"')]:
             t = _sub(t, old, new)
+        t = _sub(t, '<img class="vimg" src="/files/skool-cover.jpg" alt="Testosterone Strategy · Skool" width="765" height="427"',
+                    '<img class="vimg" src="/files/skool-cover-en.jpg" alt="Testosterone Strategy · Skool" width="765" height="432"')
         t = _sub(t, '<video src="/files/feedback-trt-3.mp4" poster="/files/feedback-trt-3.jpg" controls playsinline preload="none"></video>', '')
         t = _sub(t, '<video src="/files/feedback-trt-2.mp4" poster="/files/feedback-trt-2.jpg"', '<video src="/files/feedback-trt-2-en.mp4" poster="/files/feedback-trt-2-en.jpg"')
         for old, new in [('"pr30": "$35"', '"pr30": "$59"'), ('"pr60": "$50"', '"pr60": "$90"'),
