@@ -69,7 +69,7 @@ def en_plans(src, t):
         t = _sub(t, '<a class="btn gh" href="#" data-open data-pick="3">', '<a class="btn" href="#" data-open data-pick="3">')
         t = _sub(t, '<option value="2" data-m="o2" selected>', '<option value="2" data-m="o2">')
         t = _sub(t, '<option value="3" data-m="o3">', '<option value="3" data-m="o3" selected>')
-        t = _sub(t, '</style>', '@media(min-width:901px){.plans{grid-template-columns:1fr 1fr;max-width:820px}}\n.pl .note{position:static;display:block;margin:-6px 0 8px;transform:rotate(-3deg);transform-origin:left}\n</style>')
+        t = _sub(t, '</style>', '@media(min-width:901px){.plans{grid-template-columns:1fr 1fr;max-width:820px}}\n.pl .note{position:static;display:block;margin:-6px 0 8px;transform:rotate(-3deg);transform-origin:left}\n.vids{grid-template-columns:1fr 1fr!important;max-width:560px}\n</style>')
     elif src == 'trtprotocol.html':
         t = _sub(t, r'<article class="card reveal"><div class="m">1<small data-i="u1">.*?</article>\s*', '', regex=True)
         t = _sub(t, '<div class="m">12<small data-i="u12">', '<div class="m">6<small data-i="u12">')
@@ -104,15 +104,31 @@ def en_plans(src, t):
             t = _sub(t, old, new)
         t = _sub(t, '<div class="price">27$ <small>فالشهر</small></div>', '<div class="price">27$ <small>one-time · 6 months</small></div>')
         t = _sub(t, '<li class="no">ما فيهش متابعة شخصية معايا</li>', '')
-        # no Arabic client feedback videos on the English site
-        t = _sub(t, r'<section style="padding-top:40px"><div class="wrap"><span class="k">فيدباك ديال TRT</span>.*?</section>\s*', '', regex=True)
+        # feedback videos: keep the two English ones (Luca's without the Arabic title), drop the Darija one
+        t = _sub(t, r'<div class="vd" role="button" tabindex="0" data-v="/files/feedback-trt-3.mp4">.*?</div>', '', regex=True)
+        t = _sub(t, 'data-v="/files/feedback-trt-2.mp4"', 'data-v="/files/feedback-trt-2-en.mp4"')
+        t = _sub(t, 'src="/files/home/video-thumb-2.jpg"', 'src="/files/home/video-thumb-2-en.jpg"')
+        # consultations: 30 min $59, 1 hour $90
+        for old, new in [('"350": ["$35"', '"350": ["$59"'),
+                         ('"350 درهم ←": ["$35 →"', '"350 درهم ←": ["$59 →"'),
+                         ('"350 / 500 درهم": ["$35 / $50"', '"350 / 500 درهم": ["$59 / $90"'),
+                         ('"500": ["$50"', '"500": ["$90"'),
+                         ('"500 درهم ←": ["$50 →"', '"500 درهم ←": ["$90 →"'),
+                         ('30-minute consultation ($35).', '30-minute consultation ($59).'),
+                         ('1-hour consultation ($50).', '1-hour consultation ($90).')]:
+            t = _sub(t, old, new)
     else:
         for old, new in [('"sk_h": "Or start on your own on Skool"', '"sk_h": "Or join the 6-month coaching on Skool"'),
                          ('"v_p": "A Skool community with educational video courses about TRT, so you learn at your own pace."',
                           '"v_p": "6 months of coaching inside the Skool community, with the TRT video courses. One payment, no monthly fee."'),
                          ('"v_price": "$49 per month"', '"v_price": "$947 one-time · 6 months"')]:
             t = _sub(t, old, new)
-        t = _sub(t, r'<div class="fbv reveal"><h3 data-i="fb_h"></h3><div class="fbrow">.*?</video></div></div>', '', regex=True)
+        t = _sub(t, '<video src="/files/feedback-trt-3.mp4" poster="/files/feedback-trt-3.jpg" controls playsinline preload="none"></video>', '')
+        t = _sub(t, '<video src="/files/feedback-trt-2.mp4" poster="/files/feedback-trt-2.jpg"', '<video src="/files/feedback-trt-2-en.mp4" poster="/files/feedback-trt-2-en.jpg"')
+        for old, new in [('"pr30": "$35"', '"pr30": "$59"'), ('"pr60": "$50"', '"pr60": "$90"'),
+                         ('30-minute consultation ($35).', '30-minute consultation ($59).'),
+                         ('1-hour consultation ($50).', '1-hour consultation ($90).')]:
+            t = _sub(t, old, new)
 
     # English site only: payment by bank transfer, card through Stripe, or PayPal
     line = 'Payment: bank transfer, card (Visa, Mastercard, Apple Pay, Google Pay) or PayPal.'
