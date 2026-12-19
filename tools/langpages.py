@@ -38,6 +38,9 @@ def alt_tr(a, lang):
         return a
     return ALT[key]['en fr'.split().index(lang)].replace('{n}', n.group() if n else '')
 
+STRIPE_60 = 'https://buy.stripe.com/6oU9ASgJPh1n2SQ4S77Re0z'  # 1-hour consultation, $90
+STRIPE_30 = 'https://buy.stripe.com/8x23cu3X3eTf8dagAP7Re0A'  # 30-minute consultation, $59
+
 # English site only: two plans, 3 months $550 and 6 months $947 (no 1-month plan).
 # The Arabic source keeps 1 / 3 / 12 months; these edits apply to the /en/ copies only.
 def _sub(t, old, new, count=1, regex=False):
@@ -117,6 +120,11 @@ def en_plans(src, t):
                          ('30-minute consultation ($35).', '30-minute consultation ($59).'),
                          ('1-hour consultation ($50).', '1-hour consultation ($90).')]:
             t = _sub(t, old, new)
+        # 1-hour consultation: pay on Stripe instead of booking on WhatsApp
+        t = _sub(t, r'<a class="btn" data-wa="c60" href="[^"]*">احجز على واتساب</a>',
+                    '<a class="btn" href="%s" target="_blank" rel="noopener">Pay $90 &amp; book</a>' % STRIPE_60, regex=True)
+        t = _sub(t, r'<a class="btn gh" data-wa="c30" href="[^"]*">احجز على واتساب</a>',
+                    '<a class="btn gh" href="%s" target="_blank" rel="noopener">Pay $59 &amp; book</a>' % STRIPE_30, regex=True)
     else:
         for old, new in [('"sk_h": "Or start on your own on Skool"', '"sk_h": "Or join the 6-month coaching on Skool"'),
                          ('"v_p": "A Skool community with educational video courses about TRT, so you learn at your own pace."',
@@ -129,6 +137,10 @@ def en_plans(src, t):
                          ('30-minute consultation ($35).', '30-minute consultation ($59).'),
                          ('1-hour consultation ($50).', '1-hour consultation ($90).')]:
             t = _sub(t, old, new)
+        t = _sub(t, '<a class="btn" href="#" data-cwa="60" target="_blank" rel="noopener" data-i="cs_btn"></a>',
+                    '<a class="btn" href="%s" target="_blank" rel="noopener">Pay $90 &amp; book</a>' % STRIPE_60)
+        t = _sub(t, '<a class="btn ghost" href="#" data-cwa="30" target="_blank" rel="noopener" data-i="cs_btn"></a>',
+                    '<a class="btn ghost" href="%s" target="_blank" rel="noopener">Pay $59 &amp; book</a>' % STRIPE_30)
 
     # English site only: payment by bank transfer, card through Stripe, or PayPal
     line = 'Payment: bank transfer, card (Visa, Mastercard, Apple Pay, Google Pay) or PayPal.'
