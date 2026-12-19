@@ -9,11 +9,11 @@ PAGES = {  # source file -> (url path per lang, output file per lang)
 }
 META = {
   'index.html': {
-    'en': ('Achraf Ahmadi · TRT Coaching', '1-on-1 TRT coaching with Achraf: bloodwork, nutrition plan and weekly WhatsApp follow-up. Plans from $150.'),
+    'en': ('Achraf Ahmadi · TRT Coaching', '1-on-1 TRT coaching with Achraf: bloodwork, nutrition plan and weekly WhatsApp follow-up. Plans from $550.'),
     'fr': ('Achraf Ahmadi · Coaching TRT', 'Coaching TRT 1-1 avec Achraf : analyses, plan nutritionnel et suivi WhatsApp chaque semaine. Dès 150 €.'),
   },
   'trtprotocol.html': {
-    'en': ('Achraf Ahmadi · TRT Protocol', '1-on-1 TRT coaching with Achraf. Plans from $150.'),
+    'en': ('Achraf Ahmadi · TRT Protocol', '1-on-1 TRT coaching with Achraf. Plans from $550.'),
     'fr': ('Achraf Ahmadi · Protocole TRT', 'Coaching TRT 1-1 avec Achraf. Dès 150 €.'),
   },
 }
@@ -38,6 +38,76 @@ def alt_tr(a, lang):
         return a
     return ALT[key]['en fr'.split().index(lang)].replace('{n}', n.group() if n else '')
 
+# English site only: two plans, 3 months $550 and 6 months $947 (no 1-month plan).
+# The Arabic source keeps 1 / 3 / 12 months; these edits apply to the /en/ copies only.
+def _sub(t, old, new, count=1, regex=False):
+    n = len(re.findall(old, t, flags=re.S)) if regex else t.count(old)
+    assert n == count, f'en_plans: expected {count} match(es) for {old[:60]!r}, found {n}'
+    return re.sub(old, new, t, flags=re.S) if regex else t.replace(old, new)
+
+def en_plans(src, t):
+    if src == 'index.html':
+        t = _sub(t, r'<div class="pl"><span class="nm">بداية صحيحة</span>.*?</a></div>\s*', '', regex=True)
+        t = _sub(t, '<option value="1" data-m="o1"></option>', '')
+        for old, new in [('"12 شهر": ["12 months"', '"12 شهر": ["6 months"'),
+                         ('"3500": ["$350"', '"3500": ["$550"'),
+                         ('"9700": ["$970"', '"9700": ["$947"'),
+                         ('["Only $117 / month"', '["Only $183 / month"'),
+                         ('["Only $81 / month · save $830"', '["Only $158 / month · save $153"'),
+                         ('["From $150"', '["From $550"'),
+                         ('["From $150 →"', '["From $550 →"'),
+                         ('["Coaching with Achraf · from $150"', '["Coaching with Achraf · from $550"'),
+                         ('"o2": "3 months - $350"', '"o2": "3 months - $550"'),
+                         ('"o3": "12 months - $970"', '"o3": "6 months - $947"')]:
+            t = _sub(t, old, new)
+        # "Most popular" highlight on the 6-month plan instead of 3 months
+        t = _sub(t, '<div class="pl best"><span class="note">أغلب الناس كيختارو هادا</span><span class="nm">تحويل</span>',
+                    '<div class="pl"><span class="nm">تحويل</span>')
+        t = _sub(t, '<div class="pl"><span class="nm">تحويل كامل + صيانة</span>',
+                    '<div class="pl best"><span class="note">أغلب الناس كيختارو هادا</span><span class="nm">تحويل كامل + صيانة</span>')
+        t = _sub(t, '<a class="btn" href="#" data-open data-pick="2">', '<a class="btn gh" href="#" data-open data-pick="2">')
+        t = _sub(t, '<a class="btn gh" href="#" data-open data-pick="3">', '<a class="btn" href="#" data-open data-pick="3">')
+        t = _sub(t, '<option value="2" data-m="o2" selected>', '<option value="2" data-m="o2">')
+        t = _sub(t, '<option value="3" data-m="o3">', '<option value="3" data-m="o3" selected>')
+        t = _sub(t, '</style>', '@media(min-width:901px){.plans{grid-template-columns:1fr 1fr;max-width:820px}}\n.pl .note{position:static;display:block;margin:-6px 0 8px;transform:rotate(-3deg);transform-origin:left}\n</style>')
+    elif src == 'trtprotocol.html':
+        t = _sub(t, r'<article class="card reveal"><div class="m">1<small data-i="u1">.*?</article>\s*', '', regex=True)
+        t = _sub(t, '<div class="m">12<small data-i="u12">', '<div class="m">6<small data-i="u12">')
+        t = _sub(t, '<option value="1" data-i="o1" selected></option>', '')
+        t = _sub(t, '<option value="3" data-i="o3">', '<option value="3" data-i="o3" selected>')
+        # "Most popular" badge on the 6-month plan instead of 3 months
+        t = _sub(t, '<article class="card best reveal"><span class="badge" data-i="pop"></span><div class="m">3',
+                    '<article class="card reveal"><div class="m">3')
+        t = _sub(t, '<article class="card reveal"><div class="m">6<small data-i="u12">',
+                    '<article class="card best reveal"><span class="badge" data-i="pop"></span><div class="m">6<small data-i="u12">')
+        for old, new in [('"pr2": "$350"', '"pr2": "$550"'),
+                         ('"pr3": "$970"', '"pr3": "$947"'),
+                         ('"pm2": "Only $117 a month"', '"pm2": "Only $183 a month"'),
+                         ('"pm3": "Only $81 a month · save $830"', '"pm3": "Only $158 a month · save $153"'),
+                         ('"btn3": "I want the 12-month plan"', '"btn3": "I want the 6-month plan"'),
+                         ('"o2": "3 months - $350"', '"o2": "3 months - $550"'),
+                         ('"o3": "12 months - $970"', '"o3": "6 months - $947"'),
+                         ('"hp": "Plans from $150"', '"hp": "Plans from $550"'),
+                         ('"a2": "1 month to start and see how your body responds. 3 months for a clear transformation, our most popular. 12 months for a full transformation you keep, at the lowest monthly price."',
+                          '"a2": "3 months for a clear transformation. 6 months for a full transformation you keep, our most popular, at the lowest monthly price."')]:
+            t = _sub(t, old, new)
+        t = _sub(t, '</style>', '.plans .cards{max-width:820px;margin-inline:auto}\n</style>')
+    # English site only: payment by bank transfer, card through Stripe, or PayPal
+    line = 'Payment: bank transfer, card (Visa, Mastercard, Apple Pay, Google Pay) or PayPal.'
+    faq = 'Bank transfer, card through Stripe (Visa, Mastercard, Apple Pay, Google Pay) or PayPal.'
+    opts = '"pay1": "Bank transfer", "pay2": "Card / Apple Pay / Google Pay (Stripe)", "pay3": "PayPal"'
+    t = _sub(t, '"pay1": "Bank transfer", "pay2": "CIH", "pay3": "Card", "pay4": "CashPlus"', opts)
+    t = _sub(t, '"Payment: bank transfer, CIH, card or CashPlus."', '"%s"' % line)
+    if src == 'index.html':
+        t = _sub(t, '<option value="4" data-m="pay4"></option>', '')
+        t = _sub(t, '"Bank transfer, CIH, card or CashPlus. We send you the payment details on WhatsApp."',
+                    '"%s We send you the payment details on WhatsApp."' % faq)
+    else:
+        t = _sub(t, '<option value="4" data-i="pay4"></option>', '')
+        t = _sub(t, '"a6": "Bank transfer, CIH, card or CashPlus. Payment details are sent to you on WhatsApp after you apply."',
+                    '"a6": "%s Payment details are sent to you on WhatsApp after you apply."' % faq)
+    return t
+
 def strip_ours(s):
     s = re.sub(r'<!--lp-->.*?<!--/lp-->', '', s, flags=re.S)
     return s
@@ -60,6 +130,8 @@ for src, (urls, outs) in PAGES.items():
         t = re.sub(r'<meta property="og:description" content="[^"]*">', f'<meta property="og:description" content="{desc}">', t, count=1)
         t = re.sub(r'<meta property="og:title" content="[^"]*">', f'<meta property="og:title" content="{title}">', t, count=1)
         t = re.sub(r'alt="([^"]+)"', lambda m: 'alt="%s"' % alt_tr(m.group(1), lang), t)
+        if lang == 'en':
+            t = en_plans(src, t)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         open(out, 'w').write(t)
         print('wrote', out)
