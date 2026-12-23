@@ -1,0 +1,4 @@
+# Files in the repository that must not be served on achrafahmadi.com
+exclude:
+  - apps-script
+  - tools

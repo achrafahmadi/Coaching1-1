@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<!-- The page can only load from and talk to these places, so injected code has nowhere to send data. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<script>if(top!==self){document.documentElement.innerHTML='';throw new Error('This page cannot be shown inside another site.')}</script>
 <title>Diet Clients — Admin</title>
 <meta name="theme-color" content="#0D1B2A">
 <link rel="icon" href="/favicon.ico">
@@ -228,23 +232,25 @@ function summaryOf(p){
 /* =========================================================
    STATE + API
 ========================================================= */
-let PW = sessionStorage.getItem('aac-admin-pw') || '';
+// The password is only used to sign in and is never stored. TOK is the session key the server gives back.
+sessionStorage.removeItem('aac-admin-pw');
+let TOK = sessionStorage.getItem('aac-admin-tok') || '';
 let clients = null, cur = null, filter = 'all', q = '', sortBy = 'lastActive', sortDir = -1, busy = false;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = n => (n===''||n==null||isNaN(n)) ? '—' : Number(n).toLocaleString('en-US');
 const DAY = 864e5;
 
 async function api(action, extra){
-  const r = await fetch(API_URL, {method:'POST', body: JSON.stringify({action, password: PW, ...(extra||{})})});
+  const r = await fetch(API_URL, {method:'POST', body: JSON.stringify({action, token: TOK, ...(extra||{})})});
   const res = await r.json();
-  if(!res.ok && (res.error==='wrong_password' || res.error==='locked' || res.error==='admin_not_set')){
-    PW=''; sessionStorage.removeItem('aac-admin-pw'); loginErr = errText(res.error); loginView();
+  if(!res.ok && ['wrong_password','locked','admin_not_set','session_expired'].includes(res.error)){
+    clearSession(); loginErr = errText(res.error); loginView();
     throw new Error(res.error);
   }
   return res;
 }
 function errText(e){
-  return ({wrong_password:'Wrong password.', locked:'Too many wrong tries. Locked for 30 minutes.',
+  return ({session_expired:'Your session ended. Sign in again.', wrong_password:'Wrong password.', locked:'Too many wrong tries. Locked for 30 minutes.',
     admin_not_set:'Admin password is not set yet. Add ADMIN_PASSWORD in Apps Script → Project Settings → Script Properties.',
     exists:'A client with this number already exists.', bad_phone:'Enter a valid phone number.', bad_pin:'PIN must be 4 digits.',
     bad_name:'Enter the client\'s name.', bad_program:'The program needs at least one day.', program_too_big:'The program is too long. Remove some notes or exercises.', not_found:'Client not found.', unknown_action:'The Apps Script is not updated yet — paste the new diet-app.gs and deploy a new version.'})[e] || ('Error: '+e);
@@ -270,14 +276,16 @@ function loginView(){
 async function doLogin(){
   const v=document.getElementById('pw').value; if(!v) return;
   document.getElementById('lb').disabled=true;
-  PW=v;
+  loginErr='';
   try{
-    const res=await api('adminLogin');
-    if(!res.ok){loginErr=errText(res.error);PW='';return loginView()}
-    sessionStorage.setItem('aac-admin-pw',PW); loginErr=''; route();
-  }catch(e){ if(PW){loginErr='No connection. Check your internet.';PW='';loginView()} }
+    const res=await api('adminLogin',{password:v});
+    if(!res.ok||!res.token){loginErr=res.ok?'The server is being updated. Try again in a few minutes.':errText(res.error);return loginView()}
+    TOK=res.token; sessionStorage.setItem('aac-admin-tok',TOK); route();
+    if(res.weak) setTimeout(()=>alert('Your admin password is short (under 12 characters). It protects all your clients\' data.\n\nChange it in Apps Script → Project Settings → Script Properties → ADMIN_PASSWORD. Use a long one you use nowhere else.'),600);
+  }catch(e){ if(!loginErr){loginErr='No connection. Check your internet.';loginView()} }
 }
-function signOut(){PW='';sessionStorage.removeItem('aac-admin-pw');clients=null;cur=null;location.hash='';loginView()}
+function clearSession(){TOK='';sessionStorage.removeItem('aac-admin-tok');clients=null;cur=null}
+function signOut(){ if(TOK) api('adminLogout').catch(()=>{}); clearSession(); loginErr=''; location.hash=''; loginView() }
 
 /* =========================================================
    FLAGS — who needs attention
@@ -312,7 +320,7 @@ const activeWeek = c => c.lastActive && daysSince(c.lastActive)<7;
 async function loadList(){
   busy=true; if(!clients) listView();
   try{ const res=await api('adminList'); if(res.ok){clients=res.clients} else toast(errText(res.error)); }
-  catch(e){ if(PW) toast('No connection.'); }
+  catch(e){ if(TOK) toast('No connection.'); }
   busy=false; if(!location.hash.startsWith('#c=')&&location.hash!=='#program') listView();
 }
 function listView(){
@@ -372,7 +380,7 @@ async function loadClient(phone){
     const res=await api('adminClient',{phone});
     if(!res.ok){toast(errText(res.error));location.hash='';return}
     cur=res.client; edit=cur.profile?{...cur.profile}:defaultProfile(cur); foodDraft=JSON.parse(JSON.stringify(cur.choices||{})); foodDay=(+edit.days>0)?'T':'R'; clientView(); if(!window.FOCUS_LIST) loadFocusList();
-  }catch(e){ if(PW) toast('No connection.'); }
+  }catch(e){ if(TOK) toast('No connection.'); }
 }
 let edit=null;
 function defaultProfile(c){
@@ -381,7 +389,7 @@ function defaultProfile(c){
 }
 function profileForm(p, prefix){
   const sel=(k,l)=>`<label>${l}<select class="fld" onchange="${prefix}.${k}=${k==='days'?'+this.value':'this.value'};refreshMacros()">${OPTS[k].map(o=>`<option ${String(p[k])===String(o)?'selected':''}>${o}</option>`).join('')}</select></label>`;
-  const num=(k,l,step)=>`<label>${l}<input class="fld" type="number" step="${step||1}" value="${p[k]}" oninput="${prefix}.${k}=+this.value;refreshMacros()"></label>`;
+  const num=(k,l,step)=>`<label>${l}<input class="fld" type="number" step="${step||1}" value="${esc(p[k])}" oninput="${prefix}.${k}=+this.value;refreshMacros()"></label>`;
   return `<div class="form">${sel('goal','Goal')}${sel('sex','Sex')}${num('age','Age')}${num('height','Height (cm)')}${num('weight','Weight (kg)',0.1)}${sel('bf','Body fat')}${sel('activity','Activity')}${sel('days','Training days / week')}
     <label class="full">Meals per day<select class="fld" onchange="${prefix}.meals=+this.value;refreshMacros()">${[['Standard: 5 on rest days · 6 on training days (4 + pre & post)',0],['5 meals a day (training days: 3 + pre & post)',5],['4 meals a day (training days: 2 + pre & post)',4],['3 meals a day (training days: 1 + pre & post)',3]].map(([l,v])=>`<option value="${v}" ${(+p.meals||0)===v?'selected':''}>${l}</option>`).join('')}</select></label>
     <label class="full">Pre & post-workout carbs (no fat in these meals)<select class="fld" onchange="${prefix}.peri=+this.value;refreshMacros()">${[['Standard: 15% of daily carbs each',0],['High: 20% each',1],['Max: 25% each',2]].map(([l,v])=>`<option value="${v}" ${(+p.peri||0)===v?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -637,7 +645,7 @@ function weightChart(ws){
       <line id="wx" y1="${pt}" y2="${H-pb}" stroke="#C9A84C" stroke-width="1" style="display:none"/>
       <circle id="wd" r="5" fill="#C9A84C" stroke="#fff" stroke-width="2" style="display:none"/>
     </svg><div class="tip" id="wtip"></div></div>
-    <table class="wt">${recent.map(([d,k])=>`<tr><td>${new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}</td><td>${k} kg</td></tr>`).join('')}</table>`;
+    <table class="wt">${recent.map(([d,k])=>`<tr><td>${new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}</td><td>${+k} kg</td></tr>`).join('')}</table>`;
 }
 function wHover(e){
   const tip=document.getElementById('wtip'), x=document.getElementById('wx'), d=document.getElementById('wd'); if(!tip) return;
@@ -659,7 +667,7 @@ function logStrip(log,prof){
   const col=r=>r>=1?'#9A7B23':r>=.5?'#C9A84C':r>0?'#E8D49A':'#EEF0F4';
   let full=0,some=0;
   const cells=days.map(d=>{const l=by[d]; const n=l?l.done:0, tot=l?(MC[l.type]||MC.T):MC.T, r=Math.min(1,n/tot); if(r>=1)full++; else if(n)some++;
-    return `<i style="background:${col(r)}" title="${d}: ${n}/${tot} meals${l?' ('+({T:'training',H:'high-carb',R:'rest'}[l.type]||l.type)+' day)':''}"></i>`}).join('');
+    return `<i style="background:${col(r)}" title="${d}: ${n}/${tot} meals${l?' ('+({T:'training',H:'high-carb',R:'rest'}[l.type]||'other')+' day)':''}"></i>`}).join('');
   return `<div class="small muted">${full} complete days · ${some} partial days</div><div class="strip">${cells}</div>
     <div class="legend"><span><i style="background:#EEF0F4"></i>none</span><span><i style="background:#E8D49A"></i>some</span><span><i style="background:#C9A84C"></i>half+</span><span><i style="background:#9A7B23"></i>all meals</span><span class="sp"></span><span>${days[0].slice(5)} → today</span></div>`;
 }
@@ -736,7 +744,7 @@ function trainHtml(){
     const rows=Object.entries(per).map(([n,o])=>{const ch=o.first&&o.last&&o.n>1?Math.round((o.last.v-o.first.v)/o.first.v*100):null;
       return `<tr><td>${esc(n)}</td><td class="n">${fmtKg(o.last.kg)} × ${o.last.r}</td><td class="n">${Math.round(o.best.v)} kg</td><td class="n">${ch===null?'—':`<span class="${ch>=0?'up':'dn'}">${ch>0?'+':''}${ch}%</span>`}</td></tr>`}).join('');
     const recent=log.slice(-8).reverse().map(s=>`<details style="margin:4px 0"><summary class="small"><b>${esc(s.n||s.day)}</b> · ${new Date(s.d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})} · ${(s.x||[]).reduce((a,x)=>a+(x.s||[]).length,0)} sets</summary>
-      <div class="small" style="padding:6px 0 4px 12px;line-height:1.7">${(s.x||[]).map(x=>`${esc(x.n)}: <b>${(x.s||[]).map(st=>fmtKg(+st[0])+'×'+st[1]).join(', ')}</b>`).join('<br>')}</div></details>`).join('');
+      <div class="small" style="padding:6px 0 4px 12px;line-height:1.7">${(s.x||[]).map(x=>`${esc(x.n)}: <b>${(x.s||[]).map(st=>fmtKg(+st[0])+'×'+(+st[1])).join(', ')}</b>`).join('<br>')}</div></details>`).join('');
     const ld=daysSince(log[log.length-1].d);
     body=`<div class="small muted" style="margin:10px 0 6px">${log.length} workout${log.length>1?'s':''} logged · last ${ld<=0?'today':ld===1?'yesterday':ld+' days ago'}</div>
       <div style="overflow-x:auto"><table class="tr-tbl"><thead><tr><th>Exercise</th><th style="text-align:right">Last top set</th><th style="text-align:right">Best e1RM</th><th style="text-align:right">Since start</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -940,7 +948,7 @@ async function createClient(){
       <div style="margin-top:12px"><button class="btn ghost sm" onclick="closeAdd();openClient('${norm}')">Open client</button>
       <button class="btn ghost sm" onclick="closeAdd()">Done</button></div></div>`;
     clients=null; if(!location.hash) loadList();
-  }catch(e){ if(PW) addRender('No connection. Check your internet.'); }
+  }catch(e){ if(TOK) addRender('No connection. Check your internet.'); }
 }
 // Same rule as the Apps Script: Moroccan numbers without country code get 212.
 function normPhone(p){const d=String(p).replace(/\D/g,'').replace(/^0+/,'');return d.length===9&&/^[567]/.test(d)?'212'+d:d}
@@ -949,7 +957,7 @@ function normPhone(p){const d=String(p).replace(/\D/g,'').replace(/^0+/,'');retu
    ROUTING
 ========================================================= */
 function route(){
-  if(!PW) return loginView();
+  if(!TOK) return loginView();
   const m=location.hash.match(/^#c=(\d+)/);
   if(location.hash==='#program') programView();
   else if(m) loadClient(m[1]);

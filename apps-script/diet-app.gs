@@ -41,6 +41,11 @@ const PIN_MAX_TRIES = 5;          // wrong PINs before a number is locked
 const PIN_LOCK_SECONDS = 15 * 60; // lock time
 const ADMIN_MAX_TRIES = 8;
 const ADMIN_LOCK_SECONDS = 30 * 60;
+const PIN_LONG_TRIES = 20;        // wrong PINs in a row before the long lock
+const PIN_LONG_SECONDS = 6 * 60 * 60;
+const SIGNUPS_PER_HOUR = 200;     // stops a script from filling the sheet with fake accounts
+const ADMIN_SESSION_HOURS = 12;   // the coach signs in again after this
+const MAX_BODY = 300000;          // characters
 
 /* ---------------- one-time setup ---------------- */
 function setup() {
@@ -79,14 +84,16 @@ function doGet() {
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
+    if (String(e.postData.contents || '').length > MAX_BODY) return json_({ ok: false, error: 'too_big' });
     lock.waitLock(15000);
-    const req = JSON.parse(e.postData.contents || '{}');
+    const req = JSON.parse(e.postData.contents || '{}') || {};
     if (req.action === 'login') return json_(login_(req));
     if (req.action === 'sync') return json_(sync_(req));
     if (String(req.action || '').indexOf('admin') === 0) return json_(admin_(req));
     return json_({ ok: false, error: 'unknown_action' });
   } catch (err) {
-    return json_({ ok: false, error: String(err) });
+    console.error(err && err.stack || err);   // details stay in the Apps Script log
+    return json_({ ok: false, error: 'server_error' });
   } finally {
     try { lock.releaseLock(); } catch (x) {}
   }
@@ -107,6 +114,15 @@ function cleanPhone_(p) {
 // PIN hashes use the number exactly as it is stored in that row, so old accounts keep working.
 function pinHash_(sh, row, pin) { return hash_(rawPhone_(sh.getRange(row, col_('Phone')).getValue()) + ':' + pin); }
 function txt_(p) { return "'" + p; } // force plain text so Sheets keeps the full number
+// Text typed by a client must never run as a formula in the sheet (e.g. a name starting with "=").
+function cell_(v, max) {
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'number') return isFinite(v) ? v : '';
+  if (typeof v === 'boolean' || v instanceof Date) return v;
+  const t = (typeof v === 'object' ? '' : String(v)).slice(0, max || 1000);
+  if (/^[+-]?\d+(\.\d+)?$/.test(t)) return t;
+  return /^[\s]*[=+\-@']/.test(t) ? "'" + t : t;
+}
 function hash_(s) {
   const raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'aac-diet:' + s);
   return raw.map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
@@ -173,6 +189,10 @@ function iso_(d) { return d instanceof Date ? d.toISOString() : (d || ''); }
 function tries_(key) { return Number(CacheService.getScriptCache().get(key) || 0); }
 function fail_(key, secs) { const c = CacheService.getScriptCache(); c.put(key, String(tries_(key) + 1), secs); }
 function clearFails_(key) { CacheService.getScriptCache().remove(key); }
+// Wrong PINs: 5 in a row lock the number for 15 minutes, 20 lock it for 6 hours.
+function pinLocked_(phone) { return tries_('pin:' + phone) >= PIN_MAX_TRIES || tries_('pinlong:' + phone) >= PIN_LONG_TRIES; }
+function pinFail_(phone) { fail_('pin:' + phone, PIN_LOCK_SECONDS); fail_('pinlong:' + phone, PIN_LONG_SECONDS); }
+function pinClear_(phone) { clearFails_('pin:' + phone); clearFails_('pinlong:' + phone); }
 
 /* ---------------- login ---------------- */
 function login_(req) {
@@ -180,15 +200,16 @@ function login_(req) {
   const pin = String(req.pin || '');
   if (phone.length < 8) return { ok: false, error: 'bad_phone' };
   if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'bad_pin' };
-  const key = 'pin:' + phone;
-  if (tries_(key) >= PIN_MAX_TRIES) return { ok: false, error: 'locked' };
+  if (pinLocked_(phone)) return { ok: false, error: 'locked' };
   const sh = sheet_(TABS.clients);
   const row = findRow_(sh, phone);
   const now = new Date();
   if (row === -1) {
+    if (tries_('signups') >= SIGNUPS_PER_HOUR) return { ok: false, error: 'busy' };
+    fail_('signups', 60 * 60);
     const vals = newRow_();
     vals[col_('Phone') - 1] = txt_(phone);
-    vals[col_('Name') - 1] = String(req.name || '').slice(0, 60);
+    vals[col_('Name') - 1] = cell_(req.name, 60);
     vals[col_('Joined') - 1] = now;
     vals[col_('Last active') - 1] = now;
     vals[col_('PIN (hashed)') - 1] = hash_(phone + ':' + pin);
@@ -199,10 +220,10 @@ function login_(req) {
   }
   const saved = sh.getRange(row, col_('PIN (hashed)')).getValue();
   if (saved && saved !== pinHash_(sh, row, pin)) {
-    fail_(key, PIN_LOCK_SECONDS);
+    pinFail_(phone);
     return { ok: false, error: 'wrong_pin' };
   }
-  clearFails_(key);
+  pinClear_(phone);
   if (!saved) sh.getRange(row, col_('PIN (hashed)')).setValue(pinHash_(sh, row, pin));
   sh.getRange(row, col_('Last active')).setValue(now);
   const name = sh.getRange(row, col_('Name')).getValue();
@@ -213,14 +234,13 @@ function login_(req) {
 /* ---------------- sync ---------------- */
 function sync_(req) {
   const phone = cleanPhone_(req.phone);
-  const key = 'pin:' + phone;
-  if (tries_(key) >= PIN_MAX_TRIES) return { ok: false, error: 'locked' };
+  if (pinLocked_(phone)) return { ok: false, error: 'locked' };
   const sh = sheet_(TABS.clients);
   const row = findRow_(sh, phone);
   if (row === -1) return { ok: false, error: 'not_found' };
   const saved = sh.getRange(row, col_('PIN (hashed)')).getValue();
   if (saved !== pinHash_(sh, row, String(req.pin || ''))) {
-    fail_(key, PIN_LOCK_SECONDS);
+    pinFail_(phone);
     return { ok: false, error: 'wrong_pin' };
   }
 
@@ -229,6 +249,7 @@ function sync_(req) {
   let coachUpdate = null;
   let server = null;
   if (req.state) {
+    req.state = cleanState_(req.state);
     server = parseState_(sh.getRange(row, col_('State (do not edit)')).getValue());
     // Only the coach can switch the training program on or off.
     req.state.training = (server && server.training) || null;
@@ -267,10 +288,10 @@ function sync_(req) {
   }
 
   const s = req.summary || {};
-  const set = (k, v) => { if (v !== undefined && v !== null) sh.getRange(row, col_(k)).setValue(v); };
+  const set = (k, v) => { if (v !== undefined && v !== null) sh.getRange(row, col_(k)).setValue(cell_(v)); };
   set('Last active', new Date());
   if (!coachUpdate) {
-    set('Name', s.name);
+    if (s.name) set('Name', String(s.name).slice(0, 60));
     set('Goal', s.goal); set('Sex', s.sex); set('Age', s.age); set('Height (cm)', s.height);
     set('Training days', s.days); set('Activity', s.activity); set('Body fat', s.bf);
     set('Carb adj (g)', s.carbAdj); set('Maintenance kcal', s.tdee);
@@ -291,28 +312,45 @@ function sync_(req) {
   if (ev && ev.type) {
     logActivity_(phone, s.name, ev.type, ev.date || '', ev.details || '', ev.kcal || '');
     if (ev.type === 'weight' && ev.kg) {
-      sheet_(TABS.weights).appendRow([new Date(), txt_(phone), s.name || '', ev.date || '', Number(ev.kg)]);
+      sheet_(TABS.weights).appendRow([new Date(), txt_(phone), cell_(s.name, 60), cell_(ev.date, 10), Number(ev.kg) || '']);
     }
   }
   return { ok: true, coachUpdate: coachUpdate, training: trainingOut_(req.state || server) };
 }
 
 function logActivity_(phone, name, type, date, details, kcal) {
-  sheet_(TABS.activity).appendRow([new Date(), txt_(phone), name || '', type, date || '', details || '', kcal || '']);
+  sheet_(TABS.activity).appendRow([new Date(), txt_(phone), cell_(name, 60), cell_(type, 30), cell_(date, 10), cell_(details, 1000), Number(kcal) || '']);
 }
 
 /* ---------------- admin (coach) ---------------- */
-function admin_(req) {
-  const stored = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
-  if (!stored) return { ok: false, error: 'admin_not_set' };
+// The password is only sent once, to sign in. It gives back a random session key that the admin page
+// uses for everything else. Keys end after 12 hours, on sign out, or when the password is changed.
+function sessions_() { return parseState_(PropertiesService.getScriptProperties().getProperty('ADMIN_SESSIONS')) || {}; }
+function saveSessions_(o) { PropertiesService.getScriptProperties().setProperty('ADMIN_SESSIONS', JSON.stringify(o)); }
+function sessionKey_(token, stored) { return hash_('session:' + token + ':' + stored); }
+function adminLogin_(req, stored) {
   if (tries_('admin') >= ADMIN_MAX_TRIES) return { ok: false, error: 'locked' };
-  if (String(req.password || '') !== stored) {
+  if (hash_('admin:' + String(req.password || '')) !== hash_('admin:' + stored)) {
     fail_('admin', ADMIN_LOCK_SECONDS);
+    if (tries_('admin') === ADMIN_MAX_TRIES) logActivity_('', 'Security', 'security', '', 'Admin login locked for 30 minutes after ' + ADMIN_MAX_TRIES + ' wrong passwords');
     return { ok: false, error: 'wrong_password' };
   }
   clearFails_('admin');
+  const now = Date.now(), all = sessions_(), keep = {};
+  Object.keys(all).filter(k => all[k] > now).sort((x, y) => all[y] - all[x]).slice(0, 4).forEach(k => { keep[k] = all[k]; });
+  const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  keep[sessionKey_(token, stored)] = now + ADMIN_SESSION_HOURS * 36e5;
+  saveSessions_(keep);
+  return { ok: true, token: token, weak: stored.length < 12 };
+}
+function admin_(req) {
+  const stored = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
+  if (!stored) return { ok: false, error: 'admin_not_set' };
+  if (req.action === 'adminLogin') return adminLogin_(req, stored);
+  const all = sessions_(), k = sessionKey_(String(req.token || ''), stored);
+  if (!req.token || !(all[k] > Date.now())) return { ok: false, error: 'session_expired' };
+  if (req.action === 'adminLogout') { delete all[k]; saveSessions_(all); return { ok: true }; }
   switch (req.action) {
-    case 'adminLogin': return { ok: true };
     case 'adminList': return adminList_();
     case 'adminClient': return adminClient_(req);
     case 'adminCreate': return adminCreate_(req);
@@ -326,7 +364,8 @@ function admin_(req) {
 
 // What the admin page shows for one client.
 function clientView_(r, full) {
-  const st = parseState_(r['State (do not edit)']);
+  const raw = parseState_(r['State (do not edit)']);
+  const st = raw && Object.assign(cleanState_(raw), { training: raw.training || null });
   const weights = (st && st.weights) || {};
   const wDates = Object.keys(weights).sort();
   const log = (st && st.log) || {};
@@ -449,7 +488,39 @@ function cleanProfile_(p) {
   const o = {};
   PROFILE_KEYS.forEach(k => { if (p[k] !== undefined && p[k] !== null && p[k] !== '') o[k] = p[k]; });
   ['age', 'weight', 'height', 'days', 'carbAdj', 'peri', 'meals'].forEach(k => { if (o[k] !== undefined) o[k] = Number(o[k]); });
+  // Only real values: numbers must be numbers, choices must be plain words.
+  ['age', 'weight', 'height', 'days', 'carbAdj', 'peri', 'meals'].forEach(k => { if (o[k] !== undefined && !isFinite(o[k])) delete o[k]; });
+  ['goal', 'sex', 'bf', 'activity'].forEach(k => { if (o[k] !== undefined && !/^[A-Za-z ]{1,20}$/.test(String(o[k]))) delete o[k]; });
   if (o.meals !== undefined && [0, 3, 4, 5].indexOf(o.meals) < 0) delete o.meals;   // meals a day: 0 = standard
+  return o;
+}
+// What a phone sends is never trusted: keep only the shapes the app really uses, so nothing harmful
+// can be stored and shown later in the coach's admin.
+const DATE_RE_ = /^\d{4}-\d{2}-\d{2}$/;
+function cleanState_(st) {
+  if (!st || typeof st !== 'object' || Array.isArray(st)) return {};
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const arr = v => Array.isArray(v) ? v : [];
+  const str = (v, n) => (typeof v === 'string' || typeof v === 'number') ? String(v).slice(0, n) : '';
+  const num = v => { const n = Number(v); return isFinite(n) ? n : 0; };
+  const o = Object.assign({}, st);
+  o.profile = st.profile ? cleanProfile_(obj(st.profile)) : null;
+  o.choices = cleanChoices_(st.choices) || {};
+  o.log = {};
+  Object.keys(obj(st.log)).forEach(d => {
+    const l = st.log[d];
+    if (!DATE_RE_.test(d) || !l || ['T', 'H', 'R'].indexOf(l.type) < 0) return;
+    o.log[d] = { type: l.type, done: arr(l.done).map(Number).filter(i => i >= 0 && i < 20 && i % 1 === 0).slice(0, 20) };
+  });
+  o.weights = {};
+  Object.keys(obj(st.weights)).forEach(d => { const w = num(st.weights[d]); if (DATE_RE_.test(d) && w > 0 && w < 700) o.weights[d] = w; });
+  o.tlog = arr(st.tlog).filter(x => x && DATE_RE_.test(x.d)).map(x => ({ d: x.d, day: str(x.day, 8), n: str(x.n, 40),
+    x: arr(x.x).slice(0, 20).filter(e => e).map(e => ({ n: str(e.n, 60), s: arr(e.s).slice(0, 12).filter(Array.isArray).map(p => [num(p[0]), num(p[1])]) })) }));
+  o.tbest = {};
+  Object.keys(obj(st.tbest)).forEach(k => { const b = st.tbest[k]; if (b && k.length <= 60) o.tbest[k] = { kg: num(b.kg), r: num(b.r), v: num(b.v), d: DATE_RE_.test(b.d) ? b.d : '' }; });
+  o.badges = arr(st.badges).filter(b => /^[\w-]{1,20}$/.test(String(b)));
+  o.xp = num(st.xp);
+  if (st.coachRev !== undefined) o.coachRev = num(st.coachRev);
   return o;
 }
 // Food choices: { T|H|R: { mealIndex: { P|C|F: food name } } }
@@ -469,7 +540,7 @@ function cleanChoices_(c) {
 }
 function writeSummary_(sh, row, s) {
   if (!s) return;
-  const set = (k, v) => { if (v !== undefined && v !== null) sh.getRange(row, col_(k)).setValue(v); };
+  const set = (k, v) => { if (v !== undefined && v !== null) sh.getRange(row, col_(k)).setValue(cell_(v)); };
   set('Goal', s.goal); set('Sex', s.sex); set('Age', s.age); set('Height (cm)', s.height);
   set('Training days', s.days); set('Activity', s.activity); set('Body fat', s.bf);
   set('Carb adj (g)', s.carbAdj); set('Maintenance kcal', s.tdee);
@@ -496,11 +567,11 @@ function adminCreate_(req) {
   }
   const vals = newRow_();
   vals[col_('Phone') - 1] = txt_(phone);
-  vals[col_('Name') - 1] = name;
+  vals[col_('Name') - 1] = cell_(name, 60);
   vals[col_('Joined') - 1] = now;
   vals[col_('PIN (hashed)') - 1] = hash_(phone + ':' + pin);
   vals[col_('State (do not edit)') - 1] = state ? JSON.stringify(state) : '';
-  vals[col_('Coach notes') - 1] = String(req.notes || '');
+  vals[col_('Coach notes') - 1] = cell_(req.notes, 5000);
   vals[col_('Added by') - 1] = 'Coach';
   if (profile && profile.weight) {
     vals[col_('Start weight (kg)') - 1] = profile.weight;
@@ -520,17 +591,17 @@ function adminUpdate_(req) {
   const name = sh.getRange(row, col_('Name')).getValue();
   const changes = [];
   if (req.notes !== undefined) {
-    sh.getRange(row, col_('Coach notes')).setValue(String(req.notes));
+    sh.getRange(row, col_('Coach notes')).setValue(cell_(req.notes, 5000));
   }
   if (req.name && String(req.name).trim().length >= 2) {
-    sh.getRange(row, col_('Name')).setValue(String(req.name).trim().slice(0, 60));
+    sh.getRange(row, col_('Name')).setValue(cell_(String(req.name).trim(), 60));
     changes.push('name');
   }
   if (req.pin !== undefined && req.pin !== '') {
     const pin = String(req.pin);
     if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'bad_pin' };
     sh.getRange(row, col_('PIN (hashed)')).setValue(pinHash_(sh, row, pin));
-    clearFails_('pin:' + phone);
+    pinClear_(phone);
     changes.push('PIN');
   }
   const profile = cleanProfile_(req.profile);
@@ -610,7 +681,7 @@ function adminMerge_(req) {
   const str = fitState_(st);
   if (!str) return { ok: false, error: 'too_big' };
   sh.getRange(keep, col_('State (do not edit)')).setValue(str);
-  sh.getRange(keep, col_('Coach notes')).setValue(notes);
+  sh.getRange(keep, col_('Coach notes')).setValue(cell_(notes, 20000));
   if (joined) sh.getRange(keep, col_('Joined')).setValue(joined);
   if (startW) sh.getRange(keep, col_('Start weight (kg)')).setValue(startW);
   rows.slice(1).sort((a, b) => b - a).forEach(r => sh.deleteRow(r));   // bottom-up so row numbers stay valid

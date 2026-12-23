@@ -894,7 +894,7 @@ function askNewPin(){
     go.disabled=true; err.textContent='';
     try{ const res=await api({action:'login',phone:S.auth.phone,pin});
       if(res.ok){ S.auth.pin=pin; delete S.pinGone; save(); ov.remove(); toast(tx('✓ PIN updated','✓ الرمز تبدل')); S.dirty=true; flush(); }
-      else err.textContent=res.error==='locked'?tx('Too many tries. Wait 15 minutes, or ask Achraf to send a new PIN.','بزاف ديال المحاولات. تسنى 15 دقيقة ولا طلب من أشرف رمز جديد.'):tx('Wrong PIN. Check the WhatsApp message from Achraf.','الرمز غالط. شوف الميساج ديال أشرف فالواتساب.');
+      else err.textContent=res.error==='locked'?tx('Too many tries. Try again later, or ask Achraf to send a new PIN.','بزاف ديال المحاولات. عاود من بعد ولا طلب من أشرف رمز جديد.'):tx('Wrong PIN. Check the WhatsApp message from Achraf.','الرمز غالط. شوف الميساج ديال أشرف فالواتساب.');
     }catch(e){ err.textContent=tx('No connection. Try again when you are online.','ما كاينش الكونيكسيون. عاود ملي يكون عندك النت.'); }
     go.disabled=false;
   };
@@ -932,7 +932,7 @@ async function doLogin(){
   try{
     const res=await api({action:'login',phone,pin,name});
     loginBusy=false;
-    if(!res.ok){loginErr=res.error==='wrong_pin'?tx('Wrong PIN for this number.','الرمز غالط لهاد الرقم.'):res.error==='locked'?tx('Too many wrong PINs. Try again in 15 minutes.','بزاف ديال المحاولات الغالطين. عاود من بعد 15 دقيقة.'):tx('Something went wrong. Try again.','وقع مشكل. عاود جرب.');return loginView()}
+    if(!res.ok){loginErr=res.error==='wrong_pin'?tx('Wrong PIN for this number.','الرمز غالط لهاد الرقم.'):res.error==='locked'?tx('Too many wrong PINs. Try again later, or ask Achraf for a new PIN.','بزاف ديال المحاولات الغالطين. عاود من بعد، ولا طلب من أشرف رمز جديد.'):tx('Something went wrong. Try again.','وقع مشكل. عاود جرب.');return loginView()}
     const keepLang=LANG;
     if(res.state){S={...defaultState(),...res.state}}
     else if(!res.isNew){S={...defaultState()}}
