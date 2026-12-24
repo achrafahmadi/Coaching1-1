@@ -9,11 +9,11 @@ PAGES = {  # source file -> (url path per lang, output file per lang)
 }
 META = {
   'index.html': {
-    'en': ('Achraf Ahmadi · TRT Coaching', '1-on-1 TRT coaching with Achraf: bloodwork, nutrition plan and weekly WhatsApp follow-up. Plans from $550.'),
+    'en': ('Achraf Ahmadi · TRT Coaching', '1-on-1 TRT coaching with Achraf: bloodwork, nutrition plan and weekly WhatsApp follow-up. Plans from $347.'),
     'fr': ('Achraf Ahmadi · Coaching TRT', 'Coaching TRT 1-1 avec Achraf : analyses, plan nutritionnel et suivi WhatsApp chaque semaine. Dès 347 €.'),
   },
   'trtprotocol.html': {
-    'en': ('Achraf Ahmadi · TRT Protocol', '1-on-1 TRT coaching with Achraf. Plans from $550.'),
+    'en': ('Achraf Ahmadi · TRT Protocol', '1-on-1 TRT coaching with Achraf. Plans from $347.'),
     'fr': ('Achraf Ahmadi · Protocole TRT', 'Coaching TRT 1-1 avec Achraf. Dès 347 €.'),
   },
 }
@@ -40,8 +40,7 @@ def alt_tr(a, lang):
 
 STRIPE_30 = 'https://buy.stripe.com/dR65ob86kg3t8Ew7sN'  # 30-minute consultation; None = the button books on WhatsApp
 
-# English site only: two plans, 3 months $550 and 6 months $947 (no 1-month plan).
-# The Arabic source has 1 / 3 / 6 months; English drops the 1-month plan and has its own prices. these edits apply to the /en/ copies only.
+# English-only edits. Plans are the shared ones: $347 / $650 / $970 for 1 / 3 / 6 months.
 def _sub(t, old, new, count=1, regex=False):
     n = len(re.findall(old, t, flags=re.S)) if regex else t.count(old)
     assert n == count, f'en_plans: expected {count} match(es) for {old[:60]!r}, found {n}'
@@ -49,34 +48,7 @@ def _sub(t, old, new, count=1, regex=False):
 
 def en_plans(src, t):
     if src == 'index.html':
-        t = _sub(t, r'<div class="pl"><span class="nm">بداية TRT بالطريقة الصحيحة</span>.*?</a></div>\s*', '', regex=True)
-        t = _sub(t, '<option value="1" data-m="o1"></option>', '')
-        for old, new in [('"6500": ["$650"', '"6500": ["$550"'),
-                         ('"9700": ["$970"', '"9700": ["$947"'),
-                         ('["Only $217 / month"', '["Only $183 / month"'),
-                         ('["Only $162 / month · save $330"', '["Only $158 / month · save $153"'),
-                         ('["From $347"', '["From $550"'),
-                         ('["From $347 →"', '["From $550 →"'),
-                         ('["Coaching with Achraf · from $347"', '["Coaching with Achraf · from $550"'),
-                         ('"o2": "3 months - $650"', '"o2": "3 months - $550"'),
-                         ('"o3": "6 months - $970"', '"o3": "6 months - $947"')]:
-            t = _sub(t, old, new)
-        t = _sub(t, '</style>', '@media(min-width:901px){.plans{grid-template-columns:1fr 1fr;max-width:820px}}\n.vids{grid-template-columns:1fr 1fr!important;max-width:560px}\n</style>')
-    elif src == 'trtprotocol.html':
-        t = _sub(t, r'<article class="card reveal"><div class="m">1<small data-i="u1">.*?</article>\s*', '', regex=True)
-        t = _sub(t, '<option value="1" data-i="o1" selected></option>', '')
-        t = _sub(t, '<option value="3" data-i="o3">', '<option value="3" data-i="o3" selected>')
-        for old, new in [('"pr2": "$650"', '"pr2": "$550"'),
-                         ('"pr3": "$970"', '"pr3": "$947"'),
-                         ('"pm2": "Only $217 a month"', '"pm2": "Only $183 a month"'),
-                         ('"pm3": "Only $162 a month · save $330"', '"pm3": "Only $158 a month · save $153"'),
-                         ('"o2": "3 months - $650"', '"o2": "3 months - $550"'),
-                         ('"o3": "6 months - $970"', '"o3": "6 months - $947"'),
-                         ('"hp": "Plans from $347"', '"hp": "Plans from $550"'),
-                         ('"a2": "1 month to start TRT the right way and see how your body responds. 3 months for a clear transformation. 6 months for a full transformation you keep, our most popular, at the lowest monthly price."',
-                          '"a2": "3 months for a clear transformation. 6 months for a full transformation you keep, our most popular, at the lowest monthly price."')]:
-            t = _sub(t, old, new)
-        t = _sub(t, '</style>', '.plans .cards{max-width:820px;margin-inline:auto}\n</style>')
+        t = _sub(t, '</style>', '.vids{grid-template-columns:1fr 1fr!important;max-width:560px}\n</style>')
     # English site only: Skool is a separate option, $947 one-time for 6 months of coaching
     if src == 'index.html':
         for old, new in [('"27$": ["$49"', '"27$": ["$947"'),
@@ -135,8 +107,6 @@ def en_plans(src, t):
                     '"a6": "%s Payment details are sent to you on WhatsApp after you apply."' % faq)
     # 30-minute call: $149 in English, the price on the Stripe page (the source says $150)
     t = _sub(t, '$150', '$149', count=5 if src == 'index.html' else 3)
-    # keep the tracking values for the English plans as they were
-    t = _sub(t, "={'1':3470,'2':6500,'3':9700}", "={'1':1500,'2':3500,'3':9700}")
     return t
 
 def strip_ours(s):
