@@ -21,7 +21,9 @@ h1{margin:clamp(16px,4vh,56px) 0 clamp(10px,2.5vh,32px);font-size:clamp(38px,12v
 .item button,.plans a{display:grid;grid-template-columns:minmax(0,1fr) auto 18px;align-items:center;column-gap:12px;width:100%;color:inherit;text-align:start;text-decoration:none;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:transform .25s var(--ease),background-color .25s}
 .item button{padding:24px 4px;border:0;background:none;font:inherit;border-radius:14px}
 .item button:active{transform:scale(.97);transition-duration:.08s}
-nav strong{font-size:clamp(20px,5.8vw,23px);letter-spacing:-.015em;font-weight:700;line-height:1.4}
+nav .nb{font:inherit;color:inherit}
+.item button small{margin-top:4px;font-weight:400}
+nav strong{text-wrap:balance;font-size:clamp(20px,5.8vw,23px);letter-spacing:-.015em;font-weight:700;line-height:1.25}
 nav span{font-size:16px;color:#6e6e73;white-space:nowrap}
 nav small{grid-column:1/-1;font-size:15px;color:#6e6e73}
 nav svg{width:18px;height:18px;fill:none;stroke:#86868b;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .45s var(--ease)}
@@ -61,7 +63,7 @@ nav svg{width:18px;height:18px;fill:none;stroke:#86868b;stroke-width:2.2;stroke-
 <h1>What fits you?</h1>
 <nav aria-label="Services and prices">
 <!-- 1-ON-1 COACHING -->
-<section class="item"><button type="button" id="b1" aria-expanded="false" aria-controls="p1"><strong>I want coaching</strong><span>1-on-1</span><svg class="d" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 7 7 7 7-7"/></svg></button><div class="panel" id="p1" role="region" aria-labelledby="b1" inert><div class="clip"><p>Nutrition plan, bloodwork and weekly follow-up on WhatsApp</p><div class="plans">
+<section class="item"><button type="button" id="b1" aria-expanded="false" aria-controls="p1"><strong>I want to start a <span class="nb">1-on-1</span> personalized protocol with Achraf</strong><span></span><svg class="d" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 7 7 7 7-7"/></svg><small>that will help me reach my fitness goal</small></button><div class="panel" id="p1" role="region" aria-labelledby="b1" inert><div class="clip"><p>Nutrition plan, bloodwork and weekly follow-up on WhatsApp</p><div class="plans">
 <a href="https://wa.me/212764747363?text=Hi%20Achraf%20%F0%9F%91%8B%20I%20want%20the%203-month%201-on-1%20coaching%20%28%24550%29."><strong>3 months</strong><span><b>$550</b></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 3 7 7-7 7"/></svg><small>Only $183 / month</small></a>
 <a href="https://wa.me/212764747363?text=Hi%20Achraf%20%F0%9F%91%8B%20I%20want%20the%206-month%201-on-1%20coaching%20%28%24947%29."><strong>6 months</strong><span><b>$947</b></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 3 7 7-7 7"/></svg><small>Only $158 / month · save $153</small></a>
 </div></div></div></section>
