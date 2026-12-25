@@ -51,16 +51,16 @@ def en_plans(src, t):
         t = _sub(t, '</style>', '.vids{grid-template-columns:1fr 1fr!important;max-width:560px}\n</style>')
     # English site only: Skool is a separate option, $947 one-time for 6 months of coaching
     if src == 'index.html':
-        for old, new in [('"27$": ["$49"', '"27$": ["$947"'),
-                         ('"27$ / شهر": ["$49 / month"', '"27$ / شهر": ["$947 one-time"'),
-                         ('"27$ فالشهر ←": ["$49 / month →"', '"27$ فالشهر ←": ["$947 one-time →"'),
+        for old, new in [('"47$": ["$47"', '"47$": ["$947"'),
+                         ('"47$ / شهر": ["$47 / month"', '"47$ / شهر": ["$947 one-time"'),
+                         ('"47$ فالشهر ←": ["$47 / month →"', '"47$ فالشهر ←": ["$947 one-time →"'),
                          ('["TRT videos and community · at your own pace"', '["6 months of coaching · one payment"'),
                          ('["Educational TRT videos and a community of men like you. Learn at your own pace."',
                           '["6 months of coaching inside the Skool community, with the TRT video courses and men like you. One payment, no monthly fee."'),
                          ('["Your budget is tight right now"', '["You prefer to pay once for 6 months"')]:
             t = _sub(t, old, new)
-        t = _sub(t, '<div class="price">27$ <small>فالشهر</small></div>', '<div class="price">27$ <small>one-time · 6 months</small></div>')
-        t = _sub(t, '<img src="/files/home/card-skool.jpg" width="700" height="391"', '<img src="/files/home/card-skool-en.jpg" width="700" height="395"')
+        t = _sub(t, '<div class="price">47$ <small>فالشهر</small></div>', '<div class="price">47$ <small>one-time · 6 months</small></div>')
+        t = _sub(t, '<img src="/files/home/card-skool-2.jpg" width="700" height="395"', '<img src="/files/home/card-skool-en.jpg" width="700" height="395"')
         t = _sub(t, 'src="/files/home/card-call30.jpg?v=1500"', 'src="/files/home/card-call30-en.jpg?v=149"')
         # hero: Achraf's own before / after
         t = _sub(t, r'<div class="bgph ba2"><div><img src="/files/home/result1-before.jpg" alt="[^"]*"',
@@ -81,9 +81,9 @@ def en_plans(src, t):
         for old, new in [('"sk_h": "Or start on your own on Skool"', '"sk_h": "Or join the 6-month coaching on Skool"'),
                          ('"v_p": "A Skool community with educational video courses about TRT, so you learn at your own pace."',
                           '"v_p": "6 months of coaching inside the Skool community, with the TRT video courses. One payment, no monthly fee."'),
-                         ('"v_price": "$49 per month"', '"v_price": "$947 one-time · 6 months"')]:
+                         ('"v_price": "$47 per month"', '"v_price": "$947 one-time · 6 months"')]:
             t = _sub(t, old, new)
-        t = _sub(t, '<img class="vimg" src="/files/skool-cover.jpg" alt="Testosterone Strategy · Skool" width="765" height="427"',
+        t = _sub(t, '<img class="vimg" src="/files/skool-cover-2.jpg" alt="Testosterone Strategy · Skool" width="765" height="432"',
                     '<img class="vimg" src="/files/skool-cover-en.jpg" alt="Testosterone Strategy · Skool" width="765" height="432"')
         t = _sub(t, '<video src="/files/feedback-trt-3.mp4" poster="/files/feedback-trt-3.jpg" controls playsinline preload="none"></video>', '')
         t = _sub(t, '<video src="/files/feedback-trt-2.mp4" poster="/files/feedback-trt-2.jpg"', '<video src="/files/feedback-trt-2-en.mp4" poster="/files/feedback-trt-2-en.jpg"')
