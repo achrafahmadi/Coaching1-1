@@ -49,11 +49,11 @@ def _sub(t, old, new, count=1, regex=False):
 def en_plans(src, t):
     if src == 'index.html':
         t = _sub(t, '</style>', '.vids{grid-template-columns:1fr 1fr!important;max-width:560px}\n</style>')
-    # English site only: Skool is a separate option, $947 one-time for 6 months of coaching
+    # English site only: Skool is a separate option, $949 one-time for 6 months of coaching
     if src == 'index.html':
-        for old, new in [('"47$": ["$47"', '"47$": ["$947"'),
-                         ('"47$ / شهر": ["$47 / month"', '"47$ / شهر": ["$947 one-time"'),
-                         ('"47$ فالشهر ←": ["$47 / month →"', '"47$ فالشهر ←": ["$947 one-time →"'),
+        for old, new in [('"47$": ["$47"', '"47$": ["$949"'),
+                         ('"47$ / شهر": ["$47 / month"', '"47$ / شهر": ["$949 one-time"'),
+                         ('"47$ فالشهر ←": ["$47 / month →"', '"47$ فالشهر ←": ["$949 one-time →"'),
                          ('["TRT videos and community · at your own pace"', '["6 months of coaching · one payment"'),
                          ('["Educational TRT videos and a community of men like you. Learn at your own pace."',
                           '["6 months of coaching inside the Skool community, with the TRT video courses and men like you. One payment, no monthly fee."'),
@@ -81,7 +81,7 @@ def en_plans(src, t):
         for old, new in [('"sk_h": "Or start on your own on Skool"', '"sk_h": "Or join the 6-month coaching on Skool"'),
                          ('"v_p": "A Skool community with educational video courses about TRT, so you learn at your own pace."',
                           '"v_p": "6 months of coaching inside the Skool community, with the TRT video courses. One payment, no monthly fee."'),
-                         ('"v_price": "$47 per month"', '"v_price": "$947 one-time · 6 months"')]:
+                         ('"v_price": "$47 per month"', '"v_price": "$949 one-time · 6 months"')]:
             t = _sub(t, old, new)
         t = _sub(t, '<img class="vimg" src="/files/skool-cover-2.jpg" alt="Testosterone Strategy · Skool" width="765" height="432"',
                     '<img class="vimg" src="/files/skool-cover-en.jpg" alt="Testosterone Strategy · Skool" width="765" height="432"')
