@@ -40,6 +40,11 @@ def alt_tr(a, lang):
 
 STRIPE_30 = 'https://buy.stripe.com/dR65ob86kg3t8Ew7sN'  # 30-minute consultation; None = the button books on WhatsApp
 
+# Skool on the English site: off since 2026-12-25 at Achraf's request. True brings it back on
+# /en/ and /en/trtprotocol. Also set EN_SKOOL in offers.html, and restore the Skool section of
+# start/en/index.html from git (commit 'Remove Skool from the English site').
+EN_SKOOL = False
+
 # English-only edits. Plans are the shared ones: $347 / $650 / $970 for 1 / 3 / 6 months.
 def _sub(t, old, new, count=1, regex=False):
     n = len(re.findall(old, t, flags=re.S)) if regex else t.count(old)
@@ -107,6 +112,21 @@ def en_plans(src, t):
                     '"a6": "%s Payment details are sent to you on WhatsApp after you apply."' % faq)
     # 30-minute call: $149 in English, the price on the Stripe page (the source says $150)
     t = _sub(t, '$150', '$149', count=5 if src == 'index.html' else 3)
+    return t if EN_SKOOL else en_no_skool(src, t)
+
+def en_no_skool(src, t):
+    if src == 'trtprotocol.html':
+        return _sub(t, r'<section class="skoolsec" id="skool">.*?</section>\s*', '', regex=True)
+    t = _sub(t, r'\s*<button class="cd" data-go="2">.*?</button>', '', regex=True)
+    t = _sub(t, r'\s*<button class="tab"[^>]*data-t="2">Skool</button>', '', regex=True)
+    t = _sub(t, r'\s*<div class="panel" data-p="2">.*?</a></div>\s*</div>\s*</div>(?=\s*</div></section>)', '', regex=True)
+    t = _sub(t, "'#skool':2,", '')
+    t = _sub(t, '"sameAs": ["https://www.skool.com/testosterone-strategy-6585/about"]', '"sameAs": ["https://instagram.com/hightachraf"]')
+    # comparison table: drop the last column
+    table = re.search(r'<table class="cmp">.*?</table>', t, flags=re.S).group(0)
+    t = _sub(t, table, re.sub(r'<t([hd])(?: [^>]*)?>[^<]*</t\1></tr>', '</tr>', table))
+    t = _sub(t, 'The difference between <g>the three</g>', 'The difference between <g>the two</g>')
+    t = _sub(t, '</style>', '.cards{grid-template-columns:1fr 1fr;max-width:820px}\n@media(max-width:900px){.cards{grid-template-columns:1fr}}\n</style>')
     return t
 
 def strip_ours(s):
