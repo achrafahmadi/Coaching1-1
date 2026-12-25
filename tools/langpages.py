@@ -61,7 +61,7 @@ def en_plans(src, t):
             t = _sub(t, old, new)
         t = _sub(t, '<div class="price">27$ <small>فالشهر</small></div>', '<div class="price">27$ <small>one-time · 6 months</small></div>')
         t = _sub(t, '<img src="/files/home/card-skool.jpg" width="700" height="391"', '<img src="/files/home/card-skool-en.jpg" width="700" height="395"')
-        t = _sub(t, 'src="/files/home/card-call30.jpg"', 'src="/files/home/card-call30-en.jpg"')
+        t = _sub(t, 'src="/files/home/card-call30.jpg?v=1500"', 'src="/files/home/card-call30-en.jpg?v=149"')
         # hero: Achraf's own before / after
         t = _sub(t, r'<div class="bgph ba2"><div><img src="/files/home/result1-before.jpg" alt="[^"]*"',
                     '<div class="bgph ba2"><div><img src="/files/home/hero-en-before.jpg" alt="Before"', regex=True)
