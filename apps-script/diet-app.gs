@@ -216,7 +216,7 @@ function login_(req) {
     vals[col_('Added by') - 1] = 'Client';
     sh.appendRow(vals);
     logActivity_(phone, req.name, 'signup', '', 'New client');
-    return { ok: true, isNew: true, state: null, training: null };
+    return { ok: true, isNew: true, state: null, training: null, proto: null };
   }
   const saved = sh.getRange(row, col_('PIN (hashed)')).getValue();
   if (saved && saved !== pinHash_(sh, row, pin)) {
@@ -228,7 +228,7 @@ function login_(req) {
   sh.getRange(row, col_('Last active')).setValue(now);
   const name = sh.getRange(row, col_('Name')).getValue();
   const state = parseState_(sh.getRange(row, col_('State (do not edit)')).getValue());
-  return { ok: true, isNew: false, name: name, state: state, training: trainingOut_(state) };
+  return { ok: true, isNew: false, name: name, state: state, training: trainingOut_(state), proto: protoOut_(state) };
 }
 
 /* ---------------- sync ---------------- */
@@ -253,6 +253,8 @@ function sync_(req) {
     server = parseState_(sh.getRange(row, col_('State (do not edit)')).getValue());
     // Only the coach can switch the training program on or off.
     req.state.training = (server && server.training) || null;
+    // Same for the TRT / AI protocol: doses and days only ever come from the coach.
+    req.state.proto = (server && server.proto) || null;
     // A client can't switch focus alone: the request waits for the coach to approve it.
     // setFocus '-' (or the focus they already have) cancels the request.
     const tr = req.state.training;
@@ -274,10 +276,11 @@ function sync_(req) {
       if (server.choices) req.state.choices = server.choices;
       req.state.coachRev = srvRev;
       // Keep any history the server has that the phone doesn't (e.g. after the coach merged duplicates).
-      const h = { log: {}, weights: {}, tlog: [], tbest: {} };
+      const h = { log: {}, weights: {}, tlog: [], tbest: {}, ptaken: {} };
       req.state.log = req.state.log || {}; req.state.weights = req.state.weights || {};
       Object.keys(server.log || {}).forEach(d => { if (!req.state.log[d]) { req.state.log[d] = server.log[d]; h.log[d] = server.log[d]; } });
       Object.keys(server.weights || {}).forEach(d => { if (req.state.weights[d] == null) { req.state.weights[d] = server.weights[d]; h.weights[d] = server.weights[d]; } });
+      Object.keys(server.ptaken || {}).forEach(d => { if (!req.state.ptaken[d]) { req.state.ptaken[d] = server.ptaken[d]; h.ptaken[d] = server.ptaken[d]; } });
       const seen = {}; (req.state.tlog = req.state.tlog || []).forEach(x => seen[x.d + x.day] = 1);
       (server.tlog || []).forEach(x => { if (!seen[x.d + x.day]) { req.state.tlog.push(x); h.tlog.push(x); } });
       req.state.tlog.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
@@ -315,7 +318,7 @@ function sync_(req) {
       sheet_(TABS.weights).appendRow([new Date(), txt_(phone), cell_(s.name, 60), cell_(ev.date, 10), Number(ev.kg) || '']);
     }
   }
-  return { ok: true, coachUpdate: coachUpdate, training: trainingOut_(req.state || server) };
+  return { ok: true, coachUpdate: coachUpdate, training: trainingOut_(req.state || server), proto: protoOut_(req.state || server) };
 }
 
 function logActivity_(phone, name, type, date, details, kcal) {
@@ -365,7 +368,7 @@ function admin_(req) {
 // What the admin page shows for one client.
 function clientView_(r, full) {
   const raw = parseState_(r['State (do not edit)']);
-  const st = raw && Object.assign(cleanState_(raw), { training: raw.training || null });
+  const st = raw && Object.assign(cleanState_(raw), { training: raw.training || null, proto: raw.proto || null });
   const weights = (st && st.weights) || {};
   const wDates = Object.keys(weights).sort();
   const log = (st && st.log) || {};
@@ -389,6 +392,7 @@ function clientView_(r, full) {
     lastWeigh: wDates.length ? wDates[wDates.length - 1] : '',
     weights: wDates.slice(-90).map(d => [d, weights[d]]),
     training: !!(st && st.training && st.training.on),
+    protoOn: !!(st && st.proto && st.proto.on),
     focusReq: (st && st.training && st.training.on && st.training.req) ? { id: st.training.req, n: st.training.reqN || st.training.req, at: st.training.reqAt || '' } : null,
     lastWorkout: (st && st.tlog && st.tlog.length) ? st.tlog[st.tlog.length - 1].d : '',
     pg: progress_(st),
@@ -400,6 +404,9 @@ function clientView_(r, full) {
     o.badges = (st && st.badges) || [];
     o.choices = (st && st.choices) || {};
     o.trainingInfo = (st && st.training) || null;
+    o.proto = (st && st.proto) || null;
+    o.ptaken = (st && st.ptaken) || {};
+    o.today = today_();
     o.tlog = ((st && st.tlog) || []).slice(-TLOG_MAX);
     o.tbest = (st && st.tbest) || {};
   }
@@ -518,6 +525,13 @@ function cleanState_(st) {
     x: arr(x.x).slice(0, 20).filter(e => e).map(e => ({ n: str(e.n, 60), s: arr(e.s).slice(0, 12).filter(Array.isArray).map(p => [num(p[0]), num(p[1])]) })) }));
   o.tbest = {};
   Object.keys(obj(st.tbest)).forEach(k => { const b = st.tbest[k]; if (b && k.length <= 60) o.tbest[k] = { kg: num(b.kg), r: num(b.r), v: num(b.v), d: DATE_RE_.test(b.d) ? b.d : '' }; });
+  // Doses the client ticked: { date: { trt|ai: dose text } }, the last 6 months.
+  o.ptaken = {};
+  Object.keys(obj(st.ptaken)).filter(d => DATE_RE_.test(d)).sort().slice(-190).forEach(d => {
+    const t = obj(st.ptaken[d]), k = {};
+    PROTO_IDS.forEach(id => { if (/^[\d.]{1,8} mg$/.test(String(t[id]))) k[id] = t[id]; });
+    if (Object.keys(k).length) o.ptaken[d] = k;
+  });
   o.badges = arr(st.badges).filter(b => /^[\w-]{1,20}$/.test(String(b)));
   o.xp = num(st.xp);
   if (st.coachRev !== undefined) o.coachRev = num(st.coachRev);
@@ -607,7 +621,12 @@ function adminUpdate_(req) {
   const profile = cleanProfile_(req.profile);
   const choices = cleanChoices_(req.choices);
   const training = (req.training && (typeof req.training.on === 'boolean' || req.training.focus || req.training.decline)) ? req.training : null;
-  if (profile || choices || training) {
+  let proto = null;
+  if (req.proto) {
+    proto = cleanProto_(req.proto);
+    if (!proto) return { ok: false, error: 'bad_protocol' };
+  }
+  if (profile || choices || training || proto) {
     const cell = sh.getRange(row, col_('State (do not edit)'));
     const st = parseState_(cell.getValue()) ||
       { choices: {}, log: {}, xp: 0, badges: [], shop: {}, weights: {}, upsell: { shown: [] } };
@@ -635,7 +654,19 @@ function adminUpdate_(req) {
       if (training.focus && training.focus !== was.focus) changes.push('training focus: ' + focus + (was.req === training.focus ? ' (approved client request)' : ''));
       if (training.decline && was.req) changes.push('declined focus request (' + (was.reqN || was.req) + ')');
     }
-    // Training comes from the server on every sync; only plan or food changes need the phone to refresh.
+    if (proto) {
+      const was = st.proto || {}, before = was.items || {};
+      // Doses are only expected from the day a schedule was set, so changing it never invents missed days.
+      PROTO_IDS.forEach(id => {
+        const n = proto.items[id], o = before[id]; if (!n) return;
+        const same = o && was.on && ['mode', 'every', 'start'].every(k => o[k] === n[k]) && String(o.days) === String(n.days);
+        n.since = same ? o.since : today_();
+      });
+      st.proto = proto;
+      changes.push(proto.on ? 'protocol (' + PROTO_IDS.filter(id => proto.items[id]).map(id => { const x = proto.items[id];
+        return x.n + ' ' + x.dose + ' mg ' + (x.mode === 'week' ? 'on ' + x.days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join('/') : 'every ' + x.every + ' day(s) from ' + x.start); }).join(' | ') + ')' : 'protocol OFF');
+    }
+    // Training and protocol come from the server on every sync; only plan or food changes need the phone to refresh.
     if (profile || choices) st.coachRev = (st.coachRev || 0) + 1;
     cell.setValue(JSON.stringify(st));
   }
@@ -655,7 +686,7 @@ function adminMerge_(req) {
   const keep = rows[0];
   const kv = rowObj_(sh.getRange(keep, 1, 1, width).getValues()[0]);
   const st = parseState_(kv['State (do not edit)']) || { choices: {}, log: {}, xp: 0, badges: [], shop: {}, weights: {}, upsell: { shown: [] } };
-  st.log = st.log || {}; st.weights = st.weights || {}; st.tlog = st.tlog || []; st.tbest = st.tbest || {}; st.badges = st.badges || [];
+  st.log = st.log || {}; st.weights = st.weights || {}; st.tlog = st.tlog || []; st.tbest = st.tbest || {}; st.badges = st.badges || []; st.ptaken = st.ptaken || {};
   let notes = String(kv['Coach notes'] || '');
   let joined = kv['Joined'], startW = kv['Start weight (kg)'];
   rows.slice(1).forEach(r => {
@@ -671,6 +702,8 @@ function adminMerge_(req) {
       st.xp = Math.max(st.xp || 0, os.xp || 0);
       if (!st.profile && os.profile) st.profile = os.profile;
       if (!st.training && os.training) st.training = os.training;
+      if (!st.proto && os.proto) st.proto = os.proto;
+      Object.keys(os.ptaken || {}).forEach(d => { if (!st.ptaken[d]) st.ptaken[d] = os.ptaken[d]; });
     }
     if (o['Coach notes'] && notes.indexOf(String(o['Coach notes'])) < 0) notes += (notes ? '\n' : '') + o['Coach notes'];
     if (o['Joined'] && (!joined || new Date(o['Joined']) < new Date(joined))) { joined = o['Joined']; if (o['Start weight (kg)']) startW = o['Start weight (kg)']; }
@@ -688,6 +721,39 @@ function adminMerge_(req) {
   logActivity_(phone, kv['Name'], 'coach', '', 'Coach merged ' + (rows.length - 1) + ' duplicate account(s) into this one');
   return { ok: true, merged: rows.length - 1 };
 }
+
+/* ---------------- TRT / AI protocol (coach only) ---------------- */
+// st.proto = { on, items: { trt|ai: { n, dose (mg), note, mode: 'every'|'week', every, days: [0-6, Sunday = 0], start, since } } }
+const PROTO_IDS = ['trt', 'ai'];
+const PROTO_MAX_MG = { trt: 1000, ai: 10 };   // anything above is a typing mistake
+// Returns null if anything is wrong: a dose is never guessed or corrected.
+function cleanProto_(p) {
+  if (!p || typeof p !== 'object' || typeof p.on !== 'boolean') return null;
+  const items = {};
+  for (let i = 0; i < PROTO_IDS.length; i++) {
+    const id = PROTO_IDS[i], x = p.items && p.items[id];
+    if (!x) continue;
+    const dose = Number(x.dose), n = String(x.n || '').trim();
+    if (!n || n.length > 40 || !(dose > 0 && dose <= PROTO_MAX_MG[id])) return null;
+    const start = String(x.start || '');
+    if (!DATE_RE_.test(start) || isNaN(new Date(start + 'T12:00:00'))) return null;
+    const o = { n: n, dose: Math.round(dose * 1000) / 1000, note: String(x.note || '').trim().slice(0, 60), start: start };
+    if (!(o.dose > 0)) return null;
+    if (x.mode === 'week') {
+      const days = (Array.isArray(x.days) ? x.days : []).map(Number).filter((d, j, a) => d >= 0 && d <= 6 && d % 1 === 0 && a.indexOf(d) === j).sort();
+      if (!days.length) return null;
+      o.mode = 'week'; o.days = days;
+    } else if (x.mode === 'every') {
+      const e = Number(x.every);
+      if (!(e >= 1 && e <= 60 && e % 1 === 0)) return null;
+      o.mode = 'every'; o.every = e;
+    } else return null;
+    items[id] = o;
+  }
+  if (p.on && !Object.keys(items).length) return null;
+  return { on: p.on, items: items };
+}
+function protoOut_(st) { const p = st && st.proto; return p && p.on ? { on: true, items: p.items } : null; }
 
 /* ---------------- training program (coach only) ---------------- */
 // The program has one version per muscle focus. Each focus is stored in its own Script Property

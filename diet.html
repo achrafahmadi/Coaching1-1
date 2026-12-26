@@ -84,6 +84,20 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 .h2 small{font-size:12px;color:var(--muted);font-weight:600}
 
 /* ---------- meal card ---------- */
+.pday{border:2px solid var(--gold);padding:16px;margin-top:14px}
+.pday.ok{border-color:var(--ok);background:#FBFFFC}
+.pttl{font-weight:800;font-size:16px;margin-bottom:4px}
+.prow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0 0}
+.prow+.prow{margin-top:12px;border-top:1px solid var(--line)}
+.prow .pi{flex:1;min-width:0}.prow .pi b{display:block;font-size:15px;overflow-wrap:anywhere}.prow .pi span{font-size:12px;color:var(--muted);font-weight:600}
+.prow .pd{font-weight:800;font-size:20px}
+.pbtn{flex-basis:100%;padding:12px;border-radius:14px;background:var(--navy);color:#fff;font-weight:800;font-size:14px}
+.pbtn.on{background:var(--ok)}
+.pnext{margin:14px 20px 12px;padding:10px 14px;border-radius:14px;background:#fff;box-shadow:var(--shadow);font-size:13px;font-weight:600;line-height:1.8}
+.pcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.pcal>div{background:var(--bg);border-radius:10px;padding:6px 0;text-align:center;border:2px solid transparent}
+.pcal .due{background:var(--gold-l)}.pcal .now{border-color:var(--navy)}
+.pcal span{display:block;font-size:9.5px;color:var(--muted);font-weight:700;white-space:nowrap;overflow:hidden}.pcal b{display:block;font-size:14px}.pcal i{display:block;font-style:normal;font-size:11px;line-height:16px;height:16px;white-space:nowrap}
 .meal{background:#fff;border-radius:var(--r);box-shadow:var(--shadow);margin:0 20px 14px;overflow:hidden;transition:.3s;border:2px solid transparent}
 .meal.done{border-color:var(--ok);background:#FBFFFC}
 .meal-head{display:flex;align-items:center;gap:12px;padding:16px 16px 10px}
@@ -341,7 +355,7 @@ const vl=v=>AR()?(VAL[v]||v):v;
    STATE
 ========================================================= */
 const KEY='aac-diet-v1';
-const defaultState=()=>({profile:null, choices:{}, log:{}, xp:0, badges:[], shop:{}, weights:{}, auth:null, upsell:{shown:[]}, tlog:[], tbest:{}});
+const defaultState=()=>({profile:null, choices:{}, log:{}, xp:0, badges:[], shop:{}, weights:{}, auth:null, upsell:{shown:[]}, tlog:[], tbest:{}, ptaken:{}, proto:null});
 let S = {...defaultState(), ...(load()||{})};
 function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -528,7 +542,7 @@ function todayView(){
   const bar=(k,v,tot)=>`<div class="bar"><div class="lab"><span style="color:${CAT[k].col}">${cl(k)}</span><span>${v} / ${tot} ${G()}</span></div><div class="track" style="background:${CAT[k].bg}"><i style="width:${Math.min(100,v/tot*100)}%;background:${CAT[k].col}"></i></div></div>`;
   const quest=left===0?`<div class="quest" style="background:#E8F9EE"><div class="q-emoji">🏆</div><div>${past?tx('Perfect day! All meals logged.','نهار كامل! الوجبات كاملين تسجلو.'):tx('Perfect day! Streak secured.','نهار كامل! الستريك محفوظ.')}</div><div class="q-x">+50 XP ✓</div></div>`
     :`<div class="quest"><div class="q-emoji">🎯</div><div>${past?tx('Tick the meals you ate that day','سجل الوجبات اللي كليتي داك النهار'):tx('Daily quest: finish all '+meals.length+' meals','مهمة اليوم: كمل '+meals.length+' ديال الوجبات')} <span style="color:#8A6D1F">(${tx(left+' left','باقي '+left)})</span></div><div class="q-x">+50 XP</div></div>`;
-  return header()+dayBar()+`
+  return header()+dayBar()+protoToday(D)+`
   <div class="seg">${Object.entries(DAYS).map(([k,d])=>`<button class="${L.type===k?'on':''}" onclick="setType('${k}')">${d.e} ${L2(d.lab)}</button>`).join('')}</div>
   <div class="card"><div class="ringwrap"><div class="ring">${ring(eaten.kcal/t.kcal)}<div class="center"><div><div class="big">${nf(eaten.kcal)}</div><div class="small">${tx('of','من')} ${nf(t.kcal)} ${KC()}</div></div></div></div>
     <div class="bars">${bar('P',eaten.P,t.P)}${bar('C',eaten.C,t.C)}${bar('F',eaten.F,t.F)}</div></div></div>
@@ -570,6 +584,57 @@ function openSwap(day,idx,k){
   document.body.appendChild(ov);
 }
 
+/* ---------- TRT / AI protocol: only for clients Achraf switched on; doses and days come from him ---------- */
+// A dose is due on day d: every N days counted from its start date, or on fixed weekdays.
+const pDays=(a,b)=>Math.round((new Date(b+'T12:00:00Z')-new Date(a+'T12:00:00Z'))/864e5);
+function doseDue(x,d){ if(d<x.start) return false; return x.mode==='week'?x.days.includes(new Date(d+'T12:00:00Z').getUTCDay()):pDays(x.start,d)%x.every===0 }
+const PROTO=[['trt','💉',['Injection','الحقنة']],['ai','💊',['Aromatase inhibitor','مثبط الأروماتاز']]];
+const pItems=()=>S.proto&&S.proto.on?PROTO.map(([id,e,l])=>({id,e,l,x:S.proto.items[id]})).filter(o=>o.x):[];
+const pDose=x=>x.dose+' mg';
+const pTaken=(id,d)=>((S.ptaken||{})[d]||{})[id];
+const pExpected=(o,d)=>(!o.x.since||d>=o.x.since)&&doseDue(o.x,d);
+function pNext(o,from){for(let i=0;i<=70;i++){const d=shiftDay(from,i);if(doseDue(o.x,d))return d}return null}
+function pFreq(x){
+  if(x.mode==='week') return x.days.slice().sort((a,b)=>(a+6)%7-(b+6)%7).map(d=>new Date(Date.UTC(2024,0,7+d,12)).toLocaleDateString(AR()?'ar-MA':'en-GB',{weekday:'long',timeZone:'UTC'})).join(AR()?' و ':' & ');
+  return x.every===1?tx('Every day','كل نهار'):tx('Every '+x.every+' days',x.every===2?'كل يومين':'كل '+x.every+(x.every>10?' يوم':' أيام'));
+}
+function pWhen(d){const n=pDays(today(),d);return n===0?tx('today','اليوم'):n===1?tx('tomorrow','غدا'):dShort(d)}
+function protoToday(D){
+  const its=pItems(); if(!its.length) return '';
+  const t=today(), show=its.filter(o=>pExpected(o,D)||pTaken(o.id,D));
+  let h='';
+  if(show.length){
+    const all=show.every(o=>pTaken(o.id,D)), both=show.length>1, one=show[0];
+    const title=D!==t?tx('Protocol that day','البروتوكول ديال داك النهار'):both?tx('Injection + AI day','نهار الحقنة ومثبط الأروماتاز'):one.id==='trt'?tx('Injection day','نهار الحقنة'):tx('AI day','نهار مثبط الأروماتاز');
+    h+=`<div class="card pday ${all?'ok':''}"><div class="pttl">${all?'✅':show.map(o=>o.e).join('')} ${title}</div>
+      ${show.map(o=>{const k=pTaken(o.id,D);return `<div class="prow"><div class="pi"><b>${esc(o.x.n)}</b><span>${L2(o.l)}${o.x.note?' · <bdi>'+esc(o.x.note)+'</bdi>':''}</span></div><div class="pd" dir="ltr">${esc(k||pDose(o.x))}</div>
+        <button class="pbtn ${k?'on':''}" onclick="toggleDose('${o.id}')">${k?tx('Taken ✓','تاخدات ✓'):tx('Mark as taken','سجل بلي خديتيها')}</button></div>`}).join('')}</div>`;
+  }
+  if(D===t){
+    const next=its.filter(o=>!show.includes(o)||pTaken(o.id,D)).map(o=>[o,pNext(o,shiftDay(t,1))]).filter(a=>a[1]);
+    if(next.length) h+=`<div class="pnext">${next.map(([o,d])=>`<div>${o.e} ${tx('Next','الجاية')} · ${esc(o.x.n)} <span dir="ltr">${pDose(o.x)}</span>: <b>${pWhen(d)}</b></div>`).join('')}</div>`;
+    for(let i=1;i<=BACK_DAYS;i++){const d=shiftDay(t,-i), m=its.filter(o=>pExpected(o,d)&&!pTaken(o.id,d));
+      if(m.length){h+=`<button class="dmiss" style="margin:0 20px 12px" onclick="selDay='${d}';render()">⏪ ${m.map(o=>esc(o.x.n)).join(' + ')} (${dShort(d)}): ${tx('not ticked','ما تسجلاتش')}</button>`;break}}
+  }
+  return h;
+}
+function toggleDose(id){
+  const D=curDay(), o=pItems().find(o=>o.id===id); if(!o) return;
+  S.ptaken=S.ptaken||{}; const k={...(S.ptaken[D]||{})}, was=k[id];
+  if(was) delete k[id]; else k[id]=pDose(o.x);
+  if(Object.keys(k).length) S.ptaken[D]=k; else delete S.ptaken[D];
+  push({type:was?'dose-undo':'dose',date:D,details:(was?'Unticked: ':'Took ')+o.x.n+' '+(was||pDose(o.x))});
+  render(); if(!was) toast(tx('✓ Saved','✓ تسجلات'));
+}
+function protoPlan(){
+  const its=pItems(); if(!its.length) return '';
+  const t=today(), days=Array.from({length:14},(_,i)=>shiftDay(t,i));
+  return `<div class="card"><div style="font-weight:800;font-size:16px;margin-bottom:6px">💉 ${tx('My protocol','البروتوكول ديالي')}</div>
+    ${its.map(o=>`<div class="row-l"><span>${o.e} ${esc(o.x.n)}<br><small style="color:var(--muted)">${pFreq(o.x)}${o.x.note?' · <bdi>'+esc(o.x.note)+'</bdi>':''}</small></span><b dir="ltr">${pDose(o.x)}</b></div>`).join('')}
+    <div style="font-weight:700;font-size:13px;margin:12px 0 8px">${tx('Next 14 days','14 يوم الجاية')}</div>
+    <div class="pcal">${days.map(d=>{const due=its.filter(o=>doseDue(o.x,d));return `<div class="${due.length?'due':''} ${d===t?'now':''}"><span>${new Date(d+'T12:00:00').toLocaleDateString(AR()?'ar-MA':'en-GB',{weekday:'short'})}</span><b>${+d.slice(8)}</b><i>${due.map(o=>o.e).join('')||'·'}</i></div>`}).join('')}</div></div>`;
+}
+
 function planView(){
   const t=targets(S.profile);
   const dayCard=k=>{const d=t[k];const meals=mealPlan(k);return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:800;font-size:16px">${DAYS[k].e} ${tx(L2(DAYS[k].lab)+' day','نهار '+(k==='H'?'الكارب':L2(DAYS[k].lab)))}</div><div style="font-weight:800">${nf(d.kcal)} ${KC()}</div></div>
@@ -582,6 +647,7 @@ function planView(){
   <div class="row-l"><span>🎯 ${tx('Goal','الهدف')}</span><b>${vl(S.profile.goal)}</b></div>
   <div class="row-l"><span>⚖️ ${tx('Training day split','التقسيم فنهار التمرين')}</span><b>${pc('P')}% ${cl('P')} · ${pc('C')}% ${cl('C')} · ${pc('F')}% ${cl('F')}</b></div>
   <div class="row-l"><span>📈 ${tx('vs maintenance','مقارنة مع الثبات')}</span><b><span dir="ltr">${diff>0?'+':''}${diff}</span> ${KC()}</b></div></div>
+  ${protoPlan()}
   ${S.profile.days>0?periCard():''}
   ${dayCard('T')}${dayCard('H')}${dayCard('R')}
   <div class="note" style="margin:0 20px">🗓️ ${tx('Week','السيمانة')}: ${Math.max(0,S.profile.days-1)} ${tx('training','تمرين')} · ${Math.min(1,S.profile.days)} ${tx('high','نهار الكارب')} · ${7-S.profile.days} ${tx('rest days','راحة')}</div>`;
@@ -650,7 +716,7 @@ function resetAll(){
   const ov=document.createElement('div');ov.className='ov';ov.onclick=e=>{if(e.target===ov)ov.remove()};
   ov.innerHTML=`<div class="sheet"><div class="grab"></div><h3>${tx('Reset everything?','تمسح كلشي؟')}</h3><p class="sub">${tx('Your plan, XP, streak and badges will be deleted.','البلان، XP، الستريك والبادجات غادي يتمسحو.')}</p><button class="btn2" style="width:100%;margin:0 0 8px;background:var(--red);color:#fff" id="yes">${tx('Yes, reset','إيه، مسح')}</button><button class="btn2" style="width:100%;margin:0" id="no">${tx('Cancel','لا، رجع')}</button></div>`;
   document.body.appendChild(ov);ov.querySelector('#no').onclick=()=>ov.remove();
-  ov.querySelector('#yes').onclick=()=>{const a=S.auth,cr=S.coachRev;S={...defaultState(),auth:a,coachRev:cr,training:S.training,tlog:S.tlog||[],tbest:S.tbest||{}};push({type:'reset',date:today(),details:'Client reset their plan'});ov.remove();startWizard()};
+  ov.querySelector('#yes').onclick=()=>{const a=S.auth,cr=S.coachRev;S={...defaultState(),auth:a,coachRev:cr,training:S.training,proto:S.proto||null,ptaken:S.ptaken||{},tlog:S.tlog||[],tbest:S.tbest||{}};push({type:'reset',date:today(),details:'Client reset their plan'});ov.remove();startWizard()};
 }
 
 /* =========================================================
@@ -836,14 +902,14 @@ function push(event){
   if(event){ syncQueue.push(event); saveQ(); }
   flush();
 }
-let flushing=false;
+let flushing=false, lastSync=0;
 async function flush(){
   if(flushing||!API_URL||!S.auth||S.pinGone) return; flushing=true; syncState='saving'; updChip();
   try{
     await null;
     do{
       const ev=syncQueue[0];   // removed only once the server has it
-      const st={...S}; delete st.auth; delete st.training; delete st.tdraft; delete st.focusAsk;
+      const st={...S}; delete st.auth; delete st.training; delete st.proto; delete st.tdraft; delete st.focusAsk;
       const pf=S.focusAsk; const res=await api({action:'sync',phone:S.auth.phone,pin:S.auth.pin,state:st,summary:summary(),event:ev,...(pf?{setFocus:pf}:{})});
       if(res.ok&&pf===S.focusAsk) delete S.focusAsk;
       if(!res.ok) throw new Error(res.error);
@@ -854,8 +920,12 @@ async function flush(){
           else if(S.training&&S.training.req&&res.training&&!res.training.req&&!S.focusAsk) setTimeout(()=>toast(tx('Achraf kept your current focus','أشرف خلاك على نفس التركيز')),300);
           S.training=res.training||null; save(); render();
           if(turnedOn) setTimeout(()=>toast(tx('🏋️ Achraf unlocked your training program','🏋️ أشرف فتح ليك برنامج التمارين')),400); } }
+      if('proto' in res && JSON.stringify(S.proto||null)!==JSON.stringify(res.proto||null)){
+        const had=!!S.proto; S.proto=res.proto||null; save(); render();
+        if(S.proto) setTimeout(()=>toast(had?tx('💉 Achraf updated your protocol','💉 أشرف بدل البروتوكول ديالك'):tx('💉 Achraf added your protocol','💉 أشرف زاد ليك البروتوكول')),500);
+      }
     }while(syncQueue.length);
-    S.dirty=false; save(); syncState='ok';
+    S.dirty=false; save(); syncState='ok'; lastSync=Date.now();
   }catch(e){ syncState='off';
     if(e&&(e.message==='wrong_pin'||e.message==='locked')){ S.pinGone=true; save(); setTimeout(askNewPin,300); }   // stop retrying: every wrong try counts toward a lock
   }
@@ -865,7 +935,8 @@ function applyCoachUpdate(u){
   // Achraf changed this client's plan from the admin page: his version wins.
   if(u.profile) S.profile={...(S.profile||{}),...u.profile};
   if(u.choices) S.choices=u.choices;
-  const h=u.history; if(h){ S.log=S.log||{}; S.weights=S.weights||{}; S.tlog=S.tlog||[]; S.tbest=S.tbest||{};
+  const h=u.history; if(h){ S.log=S.log||{}; S.weights=S.weights||{}; S.tlog=S.tlog||[]; S.tbest=S.tbest||{}; S.ptaken=S.ptaken||{};
+    Object.keys(h.ptaken||{}).forEach(d=>{if(!S.ptaken[d])S.ptaken[d]=h.ptaken[d]});
     Object.keys(h.log||{}).forEach(d=>{if(!S.log[d])S.log[d]=h.log[d]}); Object.keys(h.weights||{}).forEach(d=>{if(S.weights[d]==null)S.weights[d]=h.weights[d]});
     const seen={}; S.tlog.forEach(x=>seen[x.d+x.day]=1); (h.tlog||[]).forEach(x=>{if(!seen[x.d+x.day])S.tlog.push(x)}); S.tlog.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
     Object.keys(h.tbest||{}).forEach(k=>{if(!S.tbest[k]||h.tbest[k].v>S.tbest[k].v)S.tbest[k]=h.tbest[k]}); }
@@ -903,7 +974,7 @@ function askNewPin(){
 window.addEventListener('online',retrySync);
 // After midnight the app rolls to the new day when it's opened again.
 let shownDay=today();
-document.addEventListener('visibilitychange',()=>{if(document.hidden)return; retrySync(); if(today()!==shownDay){shownDay=today(); if(view==='today'&&!document.querySelector('.ov')) render()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return; if(S.auth&&!S.pinGone&&Date.now()-lastSync>3e5&&navigator.onLine!==false)flush(); else retrySync(); if(today()!==shownDay){shownDay=today(); if(view==='today'&&!document.querySelector('.ov')) render()}});
 setInterval(retrySync,60000);
 if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) navigator.serviceWorker.register('/diet-sw.js',{scope:'/diet'}).catch(()=>{});
 
@@ -936,7 +1007,7 @@ async function doLogin(){
     const keepLang=LANG;
     if(res.state){S={...defaultState(),...res.state}}
     else if(!res.isNew){S={...defaultState()}}
-    S.auth={phone,pin,name:res.name||name}; S.training=res.training||null; delete S.authDraft; save();
+    S.auth={phone,pin,name:res.name||name}; S.training=res.training||null; S.proto=res.proto||null; delete S.authDraft; save();
     if(keepLang!==LANG)applyDir();
     render(); if(S.profile) toast(tx('Welcome back, ','مرحبا بيك مرة أخرى، ')+S.auth.name+' 👋');
     push(null);

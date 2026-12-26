@@ -142,6 +142,9 @@ textarea.fld{min-height:110px;resize:vertical;width:100%}
 @media(max-width:640px){.fd-row select{font-size:16px}}
 
 .tag.gold{background:var(--gold-l);color:#7A5C12}
+.pbox{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.pchk{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}.pchk input{width:18px;height:18px}
+.pwd{display:flex;flex-wrap:wrap;gap:6px}.pwd button{flex:1;min-width:42px;padding:8px 0;border-radius:9px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:12px;cursor:pointer;color:var(--navy)}.pwd button.on{background:var(--navy);color:#fff}
 .freq{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:2px solid var(--gold);background:var(--gold-l)}
 .freq>div:first-child{flex:1;min-width:220px;line-height:1.5}
 .freq-b{display:flex;gap:8px}
@@ -253,7 +256,7 @@ function errText(e){
   return ({session_expired:'Your session ended. Sign in again.', wrong_password:'Wrong password.', locked:'Too many wrong tries. Locked for 30 minutes.',
     admin_not_set:'Admin password is not set yet. Add ADMIN_PASSWORD in Apps Script → Project Settings → Script Properties.',
     exists:'A client with this number already exists.', bad_phone:'Enter a valid phone number.', bad_pin:'PIN must be 4 digits.',
-    bad_name:'Enter the client\'s name.', bad_program:'The program needs at least one day.', program_too_big:'The program is too long. Remove some notes or exercises.', not_found:'Client not found.', unknown_action:'The Apps Script is not updated yet — paste the new diet-app.gs and deploy a new version.'})[e] || ('Error: '+e);
+    bad_protocol:'Check the protocol: each one needs a name, a dose, and its days.', bad_name:'Enter the client\'s name.', bad_program:'The program needs at least one day.', program_too_big:'The program is too long. Remove some notes or exercises.', not_found:'Client not found.', unknown_action:'The Apps Script is not updated yet — paste the new diet-app.gs and deploy a new version.'})[e] || ('Error: '+e);
 }
 function toast(msg){
   const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t);
@@ -350,7 +353,7 @@ function listView(){
       const ch=(c.latestWeight&&c.startWeight)?+(c.latestWeight-c.startWeight).toFixed(1):null;
       const f=flags(c);
       return `<tr class="row" onclick="openClient('${c.phone}')">
-        <td><div class="nm">${esc(c.name)||'—'}${c.training?' <span class="tag gold" title="Training program on">🏋️</span>':''}</div><div class="ph">+${esc(c.phone)}</div></td>
+        <td><div class="nm">${esc(c.name)||'—'}${c.training?' <span class="tag gold" title="Training program on">🏋️</span>':''}${c.protoOn?' <span class="tag gold" title="TRT / AI protocol on">💉</span>':''}</div><div class="ph">+${esc(c.phone)}</div></td>
         <td class="hide-m"><span class="goal">${esc(c.goal)||'—'}</span>${c.kcal?`<div class="ph">${nf(c.kcal)} kcal</div>`:''}</td>
         <td class="num">${c.latestWeight?nf(c.latestWeight)+' kg':'—'}</td>
         <td class="num hide-m">${ch===null?'—':`<span class="delta ${ch>0?'up':ch<0?'down':''}">${ch>0?'+':''}${ch} kg</span>`}</td>
@@ -379,7 +382,7 @@ async function loadClient(phone){
   try{
     const res=await api('adminClient',{phone});
     if(!res.ok){toast(errText(res.error));location.hash='';return}
-    cur=res.client; edit=cur.profile?{...cur.profile}:defaultProfile(cur); foodDraft=JSON.parse(JSON.stringify(cur.choices||{})); foodDay=(+edit.days>0)?'T':'R'; clientView(); if(!window.FOCUS_LIST) loadFocusList();
+    cur=res.client; edit=cur.profile?{...cur.profile}:defaultProfile(cur); foodDraft=JSON.parse(JSON.stringify(cur.choices||{})); protoDraft=protoFrom(cur); foodDay=(+edit.days>0)?'T':'R'; clientView(); if(!window.FOCUS_LIST) loadFocusList();
   }catch(e){ if(TOK) toast('No connection.'); }
 }
 let edit=null;
@@ -447,6 +450,7 @@ function clientView(){
           <button class="btn gold" style="margin-top:8px;width:100%;justify-content:center" onclick="DietPdf.openPlanPdf(cur.name,edit,foodDraft)">⬇︎ Download PDF plan</button>
           <div class="small muted" style="margin-top:8px">The client's app switches to this plan the next time they open it.</div></div>
         <div class="card" id="foodsCard">${foodsHtml()}</div>
+        <div class="card" id="protoCard">${protoHtml()}</div>
         <div class="card" id="trainCard">${trainHtml()}</div>
         <div class="card"><h2>Coach notes</h2><textarea class="fld" id="notes" placeholder="Only you see these. Bloodwork, injuries, check-in notes…">${esc(c.notes)}</textarea>
           <button class="btn ghost sm" style="margin-top:8px" onclick="saveNotes()">Save notes</button></div>
@@ -615,7 +619,7 @@ function adjCarbs(d){
   edit.carbAdj=now+d; savePlan();
 }
 
-const EV_IC={workout:'🏋️',signup:'👋',profile:'📋',weight:'⚖️',meal:'🍽️',coach:'🧑‍🏫',reset:'♻️',badge:'🏅',level:'⭐',shop:'🛒',upsell:'💬'};
+const EV_IC={dose:'💉','dose-undo':'↩️',workout:'🏋️',signup:'👋',profile:'📋',weight:'⚖️',meal:'🍽️',coach:'🧑‍🏫',reset:'♻️',badge:'🏅',level:'⭐',shop:'🛒',upsell:'💬'};
 function evHtml(e){
   const t=e.ts?new Date(e.ts):null;
   return `<div class="ev"><div class="ic">${EV_IC[e.type]||'•'}</div><div><div class="t">${esc(e.details||e.type)}</div>
@@ -726,6 +730,77 @@ async function saveFoods(){
 ========================================================= */
 const e1rm=(kg,r)=>kg>0&&r>0?kg*(1+r/30):0;      // Epley estimate
 const fmtKg=x=>(Math.round(x*10)/10).toString();
+/* ---------- TRT / AI protocol ---------- */
+// A dose is due on day d: every N days counted from its start date, or on fixed weekdays.
+const pDays=(a,b)=>Math.round((new Date(b+'T12:00:00Z')-new Date(a+'T12:00:00Z'))/864e5);
+function doseDue(x,d){ if(d<x.start) return false; return x.mode==='week'?x.days.includes(new Date(d+'T12:00:00Z').getUTCDay()):pDays(x.start,d)%x.every===0 }
+const PROTO=[['trt','💉','TRT injection'],['ai','💊','Aromatase inhibitor']];
+const WD=[[1,'Mon'],[2,'Tue'],[3,'Wed'],[4,'Thu'],[5,'Fri'],[6,'Sat'],[0,'Sun']];
+let protoDraft=null;
+const addD=(d,n)=>new Date(new Date(d+'T12:00:00Z').getTime()+n*DAY).toISOString().slice(0,10);
+const dLab=d=>new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+function protoFrom(c){   // doses and days start empty: nothing is suggested
+  const it=(c.proto&&c.proto.items)||{}, o={};
+  PROTO.forEach(([id])=>{const x=it[id]; o[id]={use:!!x,n:id==='trt'?'Testosterone':'Anastrozole',dose:'',note:'',mode:'every',every:'',start:c.today||ymdL(new Date()),...(x||{}),days:x&&x.days?x.days.slice():[]}});
+  return o;
+}
+function protoItem(id){   // null = switched off, string = what is missing
+  const x=protoDraft[id], l=PROTO.find(p=>p[0]===id)[2]; if(!x.use) return null;
+  if(!String(x.n).trim()) return l+': enter the name';
+  if(!(+x.dose>0)) return l+': enter the dose in mg';
+  if(+x.dose>(id==='trt'?1000:10)) return l+': '+x.dose+' mg looks like a typing mistake';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(x.start)) return l+': pick the start date';
+  if(x.mode==='week'){ if(!x.days.length) return l+': pick at least one weekday' }
+  else if(!(Number.isInteger(+x.every)&&+x.every>=1&&+x.every<=60)) return l+': enter how many days between doses (1 to 60)';
+  return {n:String(x.n).trim(),dose:+x.dose,note:x.note,mode:x.mode,start:x.start,...(x.mode==='week'?{days:x.days}:{every:+x.every})};
+}
+function protoPreview(id){
+  const x=protoItem(id); if(!x) return ''; if(typeof x==='string') return `<div class="small muted">${esc(x)}</div>`;
+  const t=cur.today||ymdL(new Date()), next=[]; for(let d=t<x.start?x.start:t,i=0;i<240&&next.length<4;i++,d=addD(d,1)) if(doseDue(x,d)) next.push(d);
+  const wk=x.dose*(x.mode==='week'?x.days.length:7/x.every);
+  return `<div class="small"><b>Next:</b> ${next.map(dLab).join(' · ')}</div><div class="small muted">About ${+wk.toFixed(2)} mg per week</div>`;
+}
+function protoTrack(){   // ticked vs due over the last 30 days, not counting today
+  const c=cur, p=c.proto, tk=c.ptaken||{}; if(!p||!p.on) return '';
+  const t=c.today;
+  return PROTO.filter(([id])=>p.items[id]).map(([id,ic])=>{const x=p.items[id]; let due=0,ok=0,miss=[];
+    for(let i=30;i>=1;i--){const d=addD(t,-i); if(d<(x.since||x.start)||!doseDue(x,d)) continue; due++; if((tk[d]||{})[id]) ok++; else miss.push(d)}
+    const last=Object.keys(tk).filter(d=>tk[d][id]).sort().pop();
+    return `<div class="small" style="margin-top:4px">${ic} <b>${esc(x.n)}</b>: ${due?`${ok} of ${due} ticked in the last 30 days`:'no past dose days yet'}${last?` · last ticked ${dLab(last)} (${esc(tk[last][id])})`:''}${miss.length?`<br><span class="muted">Not ticked: ${miss.slice(-5).map(dLab).join(', ')}</span>`:''}</div>`}).join('');
+}
+function protoHtml(){
+  const on=!!(cur.proto&&cur.proto.on); if(!protoDraft) protoDraft=protoFrom(cur);
+  const box=([id,ic,l])=>{const x=protoDraft[id], set=(k,num)=>`oninput="protoDraft.${id}.${k}=this.value;protoRef('${id}')"`;
+    return `<div class="pbox"><label class="pchk"><input type="checkbox" ${x.use?'checked':''} onchange="protoDraft.${id}.use=this.checked;protoDraw()"> ${ic} ${l}</label>
+    ${x.use?`<div class="form" style="margin-top:10px"><label>Name<input class="fld" maxlength="40" value="${esc(x.n)}" ${set('n')}></label>
+      <label>Dose each time (mg)<input class="fld" type="number" inputmode="decimal" min="0" step="any" value="${esc(x.dose)}" ${set('dose')}></label>
+      <label>Schedule<select class="fld" onchange="protoDraft.${id}.mode=this.value;protoDraw()"><option value="every" ${x.mode==='every'?'selected':''}>Every X days</option><option value="week" ${x.mode==='week'?'selected':''}>Fixed weekdays</option></select></label>
+      ${x.mode==='every'?`<label>Every how many days?<input class="fld" type="number" inputmode="numeric" min="1" max="60" placeholder="e.g. 3" value="${esc(x.every)}" ${set('every')}></label>`:''}
+      ${x.mode==='week'?`<div class="full pwd">${WD.map(([d,n])=>`<button type="button" class="${x.days.includes(d)?'on':''}" onclick="protoDay('${id}',${d})">${n}</button>`).join('')}</div>`:''}
+      <label>${x.mode==='every'?'First dose date':'Start date'}<input class="fld" type="date" value="${esc(x.start)}" ${set('start')}></label>
+      <label>Note for the client (optional)<input class="fld" maxlength="60" placeholder="${id==='trt'?'e.g. 0.5 ml':'e.g. with food'}" value="${esc(x.note)}" ${set('note')}></label></div>
+      <div id="pp-${id}" style="margin-top:8px">${protoPreview(id)}</div>`:''}</div>`};
+  return `<h2>TRT & AI protocol ${on?'<span class="tag ok">ON</span>':'<span class="tag">OFF</span>'}</h2>
+    <div class="small muted" style="margin-bottom:10px">Only this client sees it. On a dose day it shows at the top of their Today screen with the dose, and they tick it when taken.</div>
+    ${PROTO.map(box).join('')}${protoTrack()}
+    <button class="btn gold" style="margin-top:12px;width:100%;justify-content:center" id="protoBtn" onclick="saveProto(true)">${on?'Save protocol':'💉 Save and show it to the client'}</button>
+    ${on?'<button class="btn ghost sm" style="margin-top:8px" onclick="saveProto(false)">Hide it from the client</button>':''}`;
+}
+function protoDraw(){const el=document.getElementById('protoCard'); if(el) el.innerHTML=protoHtml()}
+function protoRef(id){const el=document.getElementById('pp-'+id); if(el) el.innerHTML=protoPreview(id)}
+function protoDay(id,d){const a=protoDraft[id].days, i=a.indexOf(d); i<0?a.push(d):a.splice(i,1); protoDraw()}
+async function saveProto(on){
+  let items={};
+  if(on){ for(const [id] of PROTO){const x=protoItem(id); if(typeof x==='string'){toast(x);return} if(x) items[id]=x}
+    if(!Object.keys(items).length){toast('Tick TRT or the aromatase inhibitor first');return} }
+  else items=(cur.proto&&cur.proto.items)||{};
+  const b=document.getElementById('protoBtn'); b.disabled=true; b.textContent='Saving…';
+  try{const res=await api('adminUpdate',{phone:cur.phone,proto:{on,items}});
+    if(res.ok){toast(on?'Protocol saved ✓':'Hidden from the client');clients=null;const r=await api('adminClient',{phone:cur.phone}); if(r.ok){cur.proto=r.client.proto;cur.ptaken=r.client.ptaken;cur.today=r.client.today;cur.activity=r.client.activity;protoDraft=protoFrom(cur)}}
+    else toast(errText(res.error));
+  }catch(e){ if(TOK) toast('No connection.'); }
+  protoDraw();
+}
 function trainHtml(){
   const c=cur, t=c.trainingInfo, on=!!(t&&t.on);
   const log=c.tlog||[];
