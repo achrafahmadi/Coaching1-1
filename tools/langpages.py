@@ -9,12 +9,12 @@ PAGES = {  # source file -> (url path per lang, output file per lang)
 }
 META = {
   'index.html': {
-    'en': ('Achraf Ahmadi · TRT Coaching', '1-on-1 TRT coaching with Achraf: bloodwork, nutrition plan and weekly WhatsApp follow-up. Plans from $347.'),
-    'fr': ('Achraf Ahmadi · Coaching TRT', 'Coaching TRT 1-1 avec Achraf : analyses, plan nutritionnel et suivi WhatsApp chaque semaine. Dès 347 €.'),
+    'en': ('Achraf Ahmadi · TRT Coaching', '1-on-1 TRT coaching with Achraf: bloodwork, nutrition plan and weekly WhatsApp follow-up. Plans from $650.'),
+    'fr': ('Achraf Ahmadi · Coaching TRT', 'Coaching TRT 1-1 avec Achraf : analyses, plan nutritionnel et suivi WhatsApp chaque semaine. Dès 650 €.'),
   },
   'trtprotocol.html': {
-    'en': ('Achraf Ahmadi · TRT Protocol', '1-on-1 TRT coaching with Achraf. Plans from $347.'),
-    'fr': ('Achraf Ahmadi · Protocole TRT', 'Coaching TRT 1-1 avec Achraf. Dès 347 €.'),
+    'en': ('Achraf Ahmadi · TRT Protocol', '1-on-1 TRT coaching with Achraf. Plans from $650.'),
+    'fr': ('Achraf Ahmadi · Protocole TRT', 'Coaching TRT 1-1 avec Achraf. Dès 650 €.'),
   },
 }
 LANGMAP = "var LANG_URLS=%s;"
@@ -45,7 +45,7 @@ STRIPE_30 = 'https://buy.stripe.com/dR65ob86kg3t8Ew7sN'  # 30-minute consultatio
 # start/en/index.html from git (commit 'Remove Skool from the English site').
 EN_SKOOL = False
 
-# English-only edits. Plans are the shared ones: $347 / $650 / $970 for 1 / 3 / 6 months.
+# English-only edits. Plans: 12 / 24 weeks at $650 / $970 (French 650 / 970 €, Arabic 3470 / 6500 DH).
 def _sub(t, old, new, count=1, regex=False):
     n = len(re.findall(old, t, flags=re.S)) if regex else t.count(old)
     assert n == count, f'en_plans: expected {count} match(es) for {old[:60]!r}, found {n}'
@@ -151,6 +151,10 @@ for src, (urls, outs) in PAGES.items():
         t = re.sub(r'<meta property="og:description" content="[^"]*">', f'<meta property="og:description" content="{desc}">', t, count=1)
         t = re.sub(r'<meta property="og:title" content="[^"]*">', f'<meta property="og:title" content="{title}">', t, count=1)
         t = re.sub(r'alt="([^"]+)"', lambda m: 'alt="%s"' % alt_tr(m.group(1), lang), t)
+        # tracked value (MAD) of the plans: en and fr cost more than the Arabic page
+        t = _sub(t, "{'1':3470,'2':6500}", "{'1':6500,'2':9700}")
+        if src == 'index.html':
+            t = _sub(t, '1500–6500 MAD', '1500–9700 MAD')
         if lang == 'en':
             t = en_plans(src, t)
         os.makedirs(os.path.dirname(out), exist_ok=True)
