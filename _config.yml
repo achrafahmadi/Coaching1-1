@@ -2,3 +2,4 @@
 exclude:
   - apps-script
   - tools
+  - store-app

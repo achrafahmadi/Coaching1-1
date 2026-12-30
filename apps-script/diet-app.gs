@@ -89,6 +89,7 @@ function doPost(e) {
     const req = JSON.parse(e.postData.contents || '{}') || {};
     if (req.action === 'login') return json_(login_(req));
     if (req.action === 'sync') return json_(sync_(req));
+    if (req.action === 'deleteAccount') return json_(deleteAccount_(req));
     if (String(req.action || '').indexOf('admin') === 0) return json_(admin_(req));
     return json_({ ok: false, error: 'unknown_action' });
   } catch (err) {
@@ -228,7 +229,11 @@ function login_(req) {
   sh.getRange(row, col_('Last active')).setValue(now);
   const name = sh.getRange(row, col_('Name')).getValue();
   const state = parseState_(sh.getRange(row, col_('State (do not edit)')).getValue());
-  return { ok: true, isNew: false, name: name, state: state, training: trainingOut_(state), proto: protoOut_(state) };
+  const training = trainingOut_(state), proto = protoOut_(state);
+  if (state) delete state.proto;   // the phone only ever gets the protocol through protoOut_ (nothing when it is hidden)
+  // The App Store / Google Play version has no medication schedule, so it is never sent any of it.
+  if (req.app === 'store') { if (state) delete state.ptaken; return { ok: true, isNew: false, name: name, state: state, training: training }; }
+  return { ok: true, isNew: false, name: name, state: state, training: training, proto: proto };
 }
 
 /* ---------------- sync ---------------- */
@@ -249,12 +254,15 @@ function sync_(req) {
   let coachUpdate = null;
   let server = null;
   if (req.state) {
+    const noTicks = req.app === 'store' || req.state.ptaken === undefined;
     req.state = cleanState_(req.state);
     server = parseState_(sh.getRange(row, col_('State (do not edit)')).getValue());
     // Only the coach can switch the training program on or off.
     req.state.training = (server && server.training) || null;
     // Same for the TRT / AI protocol: doses and days only ever come from the coach.
     req.state.proto = (server && server.proto) || null;
+    // An app that doesn't know about dose ticks must not erase the ones made on the website.
+    if (noTicks) req.state.ptaken = (server && server.ptaken) || {};
     // A client can't switch focus alone: the request waits for the coach to approve it.
     // setFocus '-' (or the focus they already have) cancels the request.
     const tr = req.state.training;
@@ -318,7 +326,37 @@ function sync_(req) {
       sheet_(TABS.weights).appendRow([new Date(), txt_(phone), cell_(s.name, 60), cell_(ev.date, 10), Number(ev.kg) || '']);
     }
   }
+  if (req.app === 'store') {
+    if (coachUpdate) delete coachUpdate.history.ptaken;
+    return { ok: true, coachUpdate: coachUpdate, training: trainingOut_(req.state || server) };
+  }
   return { ok: true, coachUpdate: coachUpdate, training: trainingOut_(req.state || server), proto: protoOut_(req.state || server) };
+}
+
+/* ---------------- a client deletes their own account ---------------- */
+// Needs the number and the right PIN. Removes the client, their activity and their weigh-ins for good.
+function deleteAccount_(req) {
+  const phone = cleanPhone_(req.phone);
+  if (phone.length < 8) return { ok: false, error: 'bad_phone' };
+  if (pinLocked_(phone)) return { ok: false, error: 'locked' };
+  const sh = sheet_(TABS.clients), rows = findRows_(sh, phone);
+  const saved = rows.length ? sh.getRange(rows[0], col_('PIN (hashed)')).getValue() : '';
+  // Same answer for an unknown number and a wrong PIN, so nobody can find out who is a client.
+  if (!saved || saved !== pinHash_(sh, rows[0], String(req.pin || ''))) { pinFail_(phone); return { ok: false, error: 'wrong_pin' }; }
+  [TABS.activity, TABS.weights].forEach(tab => {   // emptied in one go: deleting row by row is too slow
+    const t = sheet_(tab), n = t.getLastRow(); if (n < 2) return;
+    const last = String.fromCharCode(64 + t.getLastColumn()), ids = t.getRange(2, 2, n - 1, 1).getValues(), areas = [];
+    for (let i = 0; i < ids.length; i++) {
+      if (cleanPhone_(ids[i][0]) !== phone) continue;
+      let j = i; while (j + 1 < ids.length && cleanPhone_(ids[j + 1][0]) === phone) j++;
+      areas.push('A' + (i + 2) + ':' + last + (j + 2)); i = j;
+    }
+    if (areas.length) t.getRangeList(areas).clearContent();
+  });
+  rows.sort((a, b) => b - a).forEach(r => sh.deleteRow(r));
+  pinClear_(phone);
+  logActivity_('', '', 'account-deleted', '', 'A client deleted their account');
+  return { ok: true };
 }
 
 function logActivity_(phone, name, type, date, details, kcal) {

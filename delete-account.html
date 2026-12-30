@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete your My Diet account</title>
+<meta name="description" content="Delete your My Diet account and data.">
+<link rel="icon" href="/favicon.ico">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#F7F7FB;color:#0D1B2A;font:16px/1.65 system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 60px}h1{font-size:28px;line-height:1.2;margin:0 0 6px}h2{font-size:19px;margin:28px 0 6px}
+.b{color:#8A6D1F;font-weight:700;font-size:13px}.m{color:#5B6478;font-size:14px}a{color:#8A6D1F}li{margin:5px 0}hr{border:0;border-top:1px solid #DFE2EA;margin:44px 0}
+.c{background:#fff;border-radius:18px;padding:20px;margin-top:20px}label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+input[type=tel],input[type=password]{width:100%;padding:13px;border:1px solid #D5D9E3;border-radius:12px;font:inherit}.k{display:flex;gap:10px;align-items:flex-start;font-weight:500}.k input{width:20px;height:20px;margin-top:3px;flex:none}
+button{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:#C62828;color:#fff;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.5}#msg{margin-top:12px;font-weight:600;min-height:24px}
+</style>
+</head>
+<body>
+<main>
+<div class="b">ACHRAF AHMADI COACHING · MY DIET</div><h1>Delete your account</h1><h1 lang="ar" dir="rtl" style="font-size:22px">مسح الحساب</h1>
+<p>This deletes your My Diet account for good: your name, number, plan, weight, meals, workouts and your coach's notes. It cannot be undone.</p>
+<p lang="ar" dir="rtl">هادشي كيمسح الحساب ديالك نهائيا: السمية، الرقم، البلان، الوزن، الوجبات، التمارين وملاحظات الكوتش. ما يمكنش ترجعو.</p>
+<form class="c" id="f"><label for="ph">WhatsApp number · رقم الواتساب</label><input id="ph" type="tel" autocomplete="tel" placeholder="+212 6XX XX XX XX" required>
+<label for="pin">4-digit PIN · الرمز السري</label><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" required>
+<label class="k"><input type="checkbox" id="ok" required><span>Yes, delete my account for good · نعم، مسح الحساب نهائيا</span></label>
+<button id="go">Delete my account · مسح الحساب</button><div id="msg" role="status"></div></form>
+<p class="m">Forgot your PIN? Message us on <a href="https://wa.me/212764747363" rel="noopener">WhatsApp +212 764 747 363</a> and we will delete it for you. Copies can remain for a limited time in Google's version history and backups. <a href="/app-privacy">Privacy policy</a></p>
+</main>
+<script>
+const API='https://script.google.com/macros/s/AKfycbyvGrlGJZoQi6-0fZWcANBDdyMsL34HZnAjQHLBvh7viRHk5Q29FM7MI1nqockIo3xE/exec', $=i=>document.getElementById(i);
+$('f').onsubmit=async e=>{
+  e.preventDefault(); const m=$('msg'), pin=$('pin').value.trim(), phone=$('ph').value.replace(/[^\d]/g,'');
+  if(phone.length<9||!/^\d{4}$/.test(pin)){m.textContent='Check your number and 4-digit PIN. · شوف الرقم والرمز.';return}
+  $('go').disabled=true; m.textContent='Deleting… · كنمسحو…'; let r=null;
+  try{r=await(await fetch(API,{method:'POST',body:JSON.stringify({action:'deleteAccount',phone,pin})})).json()}catch(x){}
+  if(r&&r.ok){try{localStorage.removeItem('aac-diet-v1');localStorage.removeItem('aac-diet-q')}catch(x){} $('f').innerHTML='<b>✓ Your account was deleted.</b><br><span lang="ar" dir="rtl">✓ الحساب ديالك تمسح.</span>';return}
+  $('go').disabled=false;
+  m.textContent=!r?'No connection. Try again. · ما كاينش الكونيكسيون.':r.error==='wrong_pin'?'Wrong number or PIN. · الرقم ولا الرمز غالط.':r.error==='locked'?'Too many tries. Try again later. · عاود من بعد.':'Something went wrong. Try again. · وقع مشكل.';
+};
+</script>
+</body>
+</html>
