@@ -55,6 +55,9 @@ em{font-style:normal;color:var(--accent)}
 .ok small b{color:var(--ink)}
 .go{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:8px 34px;border:0;border-radius:10px;background:var(--grad);box-shadow:0 10px 28px rgba(235,182,38,.22);color:var(--on);font-weight:700;font-size:19px;text-decoration:none;cursor:pointer}
 #stage>.go{margin-top:26px}
+.two{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.go.line{background:none;box-shadow:inset 0 0 0 2px var(--accent);color:var(--accent)}
+@media(max-width:560px){.two .go{width:100%}}
 .go:hover{filter:brightness(1.08)}
 .go:disabled{opacity:.6;cursor:wait}
 .err{min-height:1.7em;margin-top:12px;color:var(--err);font-weight:700}
@@ -89,6 +92,7 @@ em{font-style:normal;color:var(--accent)}
   /* ---------- settings ---------- */
   var FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSfYsZJQp0EaHWbZyXGN3wSfN322LvobqvaaYK-X5Et2clbSZQ/';
   var WHATSAPP = 'https://wa.me/212764747363';
+  var CALENDLY = 'https://calendly.com/achrafahmadi2003/ascalls';
   var INSTAGRAM = 'https://www.instagram.com/hightachraf/';
   // Opened from this computer, the page runs as a preview and sends nothing.
   var PREVIEW = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -270,8 +274,11 @@ em{font-style:normal;color:var(--accent)}
   function done() {
     bar.style.width = '100%';
     var h = el('h2'); h.append('شكرا، توصلت ', el('em', '', 'بالطلب ديالك'));
-    add(h, el('p', 'lead', 'إلا كان الكوتشينغ مناسب ليك دابا، غادي نتواصل معاك فالواتساب. عندك شي سؤال؟ صيفط ليا ميساج.'),
-      link('هضر معايا فالواتساب', WHATSAPP));
+    add(h, el('p', 'lead', 'ختار كيفاش بغيتي نهضرو: حجز مكالمة ديال 30 دقيقة فزوم، ولا صيفط ليا ميساج فالواتساب.'));
+    var two = el('div', 'two'), wa = link('هضر معايا فالواتساب', WHATSAPP);
+    wa.className = 'go line';
+    two.append(link('حجز مكالمة', CALENDLY), wa);
+    add(two);
     if (PREVIEW) add(el('p', 'small', 'Preview: nothing was sent.'));
   }
 
