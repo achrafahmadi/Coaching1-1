@@ -45,7 +45,7 @@ STRIPE_30 = 'https://buy.stripe.com/dR65ob86kg3t8Ew7sN'  # 30-minute consultatio
 # start/en/index.html from git (commit 'Remove Skool from the English site').
 EN_SKOOL = False
 
-# English-only edits. Plans: 12 / 24 weeks at $650 / $970 (French 650 / 970 €, Arabic 3470 / 6500 DH).
+# English-only edits. Plans: 90 / 180-day challenge at $650 / $970 (French 650 / 970 €, Arabic 3470 / 6500 DH).
 def _sub(t, old, new, count=1, regex=False):
     n = len(re.findall(old, t, flags=re.S)) if regex else t.count(old)
     assert n == count, f'en_plans: expected {count} match(es) for {old[:60]!r}, found {n}'
