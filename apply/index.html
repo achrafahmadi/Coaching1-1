@@ -159,9 +159,7 @@ em{font-style:normal;color:var(--gold)}
     var ul = el('ul', 'facts');
     ['أسئلة بسيطة، كياخدو تقريبا دقيقتين', 'ماكاين حتى خلاص هنا', 'إلا كان الكوتشينغ مناسب ليك، غادي نتواصل معاك فالواتساب']
       .forEach(function (t) { ul.appendChild(el('li', '', t)); });
-    add(h, ul, button('بدا دابا', function () { go(active()[0].id); }),
-      el('p', 'small', 'ملي كتصيفط الطلب، كتوافق نتواصلو معاك على الكوتشينغ.'),
-      el('p', 'small', 'محتوى تعليمي فقط، ماشي نصيحة طبية · أي TRT كيتاخد مع طبيب'));
+    add(h, ul, button('بدا دابا', function () { go(active()[0].id); }));
   }
 
   function question(s) {
